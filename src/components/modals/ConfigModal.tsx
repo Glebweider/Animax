@@ -22,15 +22,17 @@ interface ModalProps {
 const ConfigModal: React.FC<ModalProps> = ({ visible, setVisible }) => {
 
 	useEffect(() => {
-		if (visible) {
-			setTimeout(() => {
-				setVisible(false);
-			}, 5000);
-		}
-	}, [visible]);
+		if (!visible) return;
+
+		const timer = setTimeout(() => {
+			setVisible(false);
+		}, 5000);
+
+		return () => clearTimeout(timer);
+	}, [visible, setVisible]);
 
 	return (
-		<Modal transparent visible={visible} animationType="slide">
+		<Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}>
 			<View style={globalStyles.ModalContainer}>
 				<View style={styles.modalContent}>
 					<Image

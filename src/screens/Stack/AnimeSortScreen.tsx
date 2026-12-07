@@ -1,6 +1,6 @@
 import { useQuery } from '@apollo/client';
 import globalStyles from '@Styles/index';
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import { StyleSheet, View, TouchableOpacity, Text, ScrollView } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 
@@ -25,7 +25,7 @@ import { addFilter, reset } from '@Redux/reducers/sortReducer';
 interface GenreItemProps {
     item: { id: string; name: string; russian?: string };
     isSelected: boolean;
-    onPress: () => void;
+    onPress: (item: { id: string; name: string; russian?: string }) => void;
 }
 
 const GenreButton = React.memo(({ item, isSelected, onPress }: GenreItemProps) => {
@@ -33,7 +33,7 @@ const GenreButton = React.memo(({ item, isSelected, onPress }: GenreItemProps) =
 
     return (
         <TouchableOpacity
-            onPress={onPress}
+            onPress={() => onPress(item)}
             activeOpacity={0.7}
             style={[styles.filterContainer, isSelected && styles.filterContainerEnabled]}
         >
@@ -43,43 +43,53 @@ const GenreButton = React.memo(({ item, isSelected, onPress }: GenreItemProps) =
         </TouchableOpacity>
     );
 }, (prevProps, nextProps) => {
-    return prevProps.isSelected === nextProps.isSelected && prevProps.item.id === nextProps.item.id;
+    return prevProps.isSelected === nextProps.isSelected &&
+        prevProps.item.id === nextProps.item.id &&
+        prevProps.onPress === nextProps.onPress;
 });
 
 
 const AnimeSortScreen = ({ navigation }) => {
     const dispatch = useDispatch();
-    const { data } = useQuery(GET_GENRES);
+    const { data, loading, error } = useQuery(GET_GENRES);
 
     const activeFilters = useSelector((state: RootState) => state.sortReducer.filter);
 
     const genresAnime = data?.genres ?? [];
-    const selectedIds = useMemo(() => new Set(activeFilters.map(i => i.id)), [activeFilters]);
+    const selectedIds = useMemo(() => new Set(activeFilters.map(i => String(i.id))), [activeFilters]);
+
+    const handleToggleGenre = useCallback((item: { id: string; name: string; russian?: string }) => {
+        dispatch(addFilter({
+            id: String(item.id),
+            text: isCisLocale ? (item.russian || item.name) : item.name
+        }));
+    }, [dispatch]);
 
     return (
         <View style={globalStyles.FullScreen}>
             <BackButton navigation={navigation} text={i18n.t('sortfilter.sortfilter')} />
 
             <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-                {genresAnime.length ? (
+                {loading ? (
+                    <Text style={styles.loadingText}>{i18n.t('loading')}</Text>
+                ) : error ? (
+                    <Text style={styles.loadingText}>{error.message}</Text>
+                ) : genresAnime.length ? (
                     <View style={styles.filtersContainer}>
                         {genresAnime.map((item) => {
-                            const isSelected = selectedIds.has(item.id);
+                            const isSelected = selectedIds.has(String(item.id));
 
                             return (
                                 <GenreButton
                                     key={item.id}
                                     item={item}
                                     isSelected={isSelected}
-                                    onPress={() => dispatch(addFilter({
-                                        id: item.id,
-                                        text: isCisLocale ? (item.russian || item.name) : item.name
-                                    }))} />
+                                    onPress={handleToggleGenre} />
                             );
                         })}
                     </View>
                 ) : (
-                    <Text style={styles.loadingText}>{i18n.t('loading')}</Text>
+                    <Text style={styles.loadingText}>{i18n.t('searchanime.notfound')}</Text>
                 )}
             </ScrollView>
 

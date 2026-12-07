@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import globalStyles from '@Styles/index';
 import { StyleSheet, View, Image, Text, TouchableOpacity } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
@@ -40,7 +40,7 @@ const HomeScreen = ({ navigation }) => {
     const [topHitsAnime, setTopHitsAnime] = useState<IAnimeMedium[]>([]);
     const [recomendationAnime, setRecomendationAnime] = useState<IAnimeMedium[]>([]);
 
-    const [genreId, setGenreId] = useState<string>(null);
+    const [genreId, setGenreId] = useState<string | null>(null);
 
     const userInterests = useSelector((state: RootState) => state.userReducer.interests);
 
@@ -54,33 +54,42 @@ const HomeScreen = ({ navigation }) => {
     });
 
     const { data: recomendationData } = useQuery(GET_RECOMENDATIONANIME, {
+        skip: !genreId,
         variables: {
             limit: Number(HOME_RECOMENDATION_LIMIT),
             order: 'ranked',
-            genre: genreId
+            genre: genreId ?? ''
         },
     });
 
     useEffect(() => {
-        if (!genreId && userInterests.length > 0) {
+        if (!genreId && userInterests?.length > 0) {
             setGenreId(userInterests[Math.floor(Math.random() * userInterests.length)]);
         }
     }, [genreId, userInterests]);
 
     useEffect(() => {
-        if (topHitsData) {
+        if (topHitsData?.animes) {
             setTopHitsAnime(topHitsData.animes);
-            if (!selectAnime || !selectAnime.id) {
+            if ((!selectAnime || !selectAnime.id) && topHitsData.animes.length > 0) {
                 setSelectAnime(topHitsData.animes[0]);
             }
         }
     }, [topHitsData]);
 
     useEffect(() => {
-        if (recomendationData) {
+        if (recomendationData?.animes) {
             setRecomendationAnime(recomendationData.animes);
         }
     }, [recomendationData]);
+
+    const navigateTopHits = useCallback(() => {
+        navigation.navigate('TopHitsAnimeScreen');
+    }, [navigation]);
+
+    const navigateRecommendations = useCallback(() => {
+        navigation.navigate('RecomendationsAnimeScreen');
+    }, [navigation]);
 
     return (
         <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
@@ -96,7 +105,7 @@ const HomeScreen = ({ navigation }) => {
                 </View>
                 <View style={styles.selectAnimeContainer}>
                     <LinearGradient
-                        colors={['rgba(24, 26, 32, 0)', 'rgba(24, 26, 32, 100)']}
+                        colors={['rgba(24, 26, 32, 0)', 'rgba(24, 26, 32, 1)']}
                         start={{ x: 1, y: 0, }}
                         end={{ x: 0.1, y: 1 }}
                         style={styles.backgroundShadow}>
@@ -134,7 +143,8 @@ const HomeScreen = ({ navigation }) => {
                             </View>
                             <View style={styles.animeButtonsContainer}>
                                 <TouchableOpacity
-                                    onPress={() => navigation.navigate('AnimeScreen', { animeId: selectAnime.id })}
+                                    disabled={!selectAnime?.id}
+                                    onPress={() => selectAnime?.id && navigation.navigate('AnimeScreen', { animeId: selectAnime.id })}
                                     style={styles.animeButtonPlay}>
                                     <PlayIcon Color={COLOR_TEXT_PRIMARY} Style={{ marginRight: 7, marginLeft: 13, }} Width={16} Height={16} />
                                     <Text style={styles.animeButtonTextPlay}>{i18n.t('play')}</Text>
@@ -153,7 +163,7 @@ const HomeScreen = ({ navigation }) => {
                     selectAnime={setSelectAnime}
                     text={'home.tophitsanime'}
                     limit={HOME_TOPHITS_LIMIT}
-                    navigate={() => navigation.navigate('TopHitsAnimeScreen')} />
+                    navigate={navigateTopHits} />
 
                 {/* Recomondation for you */}
                 <TopAnimeLists
@@ -161,7 +171,7 @@ const HomeScreen = ({ navigation }) => {
                     selectAnime={setSelectAnime}
                     text={'home.yourecomendationanimes'}
                     limit={HOME_RECOMENDATION_LIMIT}
-                    navigate={() => navigation.navigate('RecomendationsAnimeScreen')} />
+                    navigate={navigateRecommendations} />
             </View>
         </ScrollView>
     );

@@ -2,6 +2,7 @@ import { StyleSheet, View, Text, Image } from 'react-native';
 import globalStyles from '@Styles/index';
 import { useEffect, useRef, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { CommonActions } from '@react-navigation/native';
 
 import BackButton from '@Components/buttons/Back';
 import PasswordSection from '@Components/PasswordSection';
@@ -30,6 +31,7 @@ const ForgotPasswordResetPasswordScreen = ({ navigation }) => {
 	const [textNewPassword, setTextNewPassword] = useState<string>('');
 	const [textVerifyPassword, setTextVerifyPassword] = useState<string>('');
 	const [isOpenModal, setOpenModal] = useState<boolean>(false);
+	const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
 	const { resetPasswordUser } = useResetPassword();
 	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -45,20 +47,28 @@ const ForgotPasswordResetPasswordScreen = ({ navigation }) => {
 	}, []);
 
 	const handleResetPassword = async () => {
-		if (!isPasswordValid) return;
+		if (!isPasswordValid || isSubmitting) return;
+		setIsSubmitting(true);
 
-		const response = await resetPasswordUser(state.data, textNewPassword);
-		if (response) {
-			dispatch(setUser(response.user));
-			dispatch(clearState());
+		try {
+			const response = await resetPasswordUser(state.data, textNewPassword);
+			if (response) {
+				dispatch(setUser(response.user));
+				dispatch(clearState());
 
-			saveTokenToStorage(response.token);
+				saveTokenToStorage(response.token);
 
-			setOpenModal(true);
+				setOpenModal(true);
 
-			timerRef.current = setTimeout(() => {
-				navigation.replace('HomeScreen');
-			}, 5000);
+				if (timerRef.current) clearTimeout(timerRef.current);
+				timerRef.current = setTimeout(() => {
+					navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'HomeScreen' }] }));
+				}, 5000);
+			} else {
+				setIsSubmitting(false);
+			}
+		} catch {
+			setIsSubmitting(false);
 		}
 	};
 
@@ -85,7 +95,7 @@ const ForgotPasswordResetPasswordScreen = ({ navigation }) => {
 			</View>
 			<ApplyButton
 				onPress={handleResetPassword}
-				isActiveButton={isPasswordValid}
+				isActiveButton={!isPasswordValid || isSubmitting}
 				style={styles.applyButton}
 				text={'Verify'} />
 		</View>

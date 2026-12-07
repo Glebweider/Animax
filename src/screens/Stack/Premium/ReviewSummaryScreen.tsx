@@ -7,7 +7,7 @@ import { useDispatch } from 'react-redux';
 import BackButton from '@Components/buttons/Back';
 
 // Data
-import { COLOR_BACKGROUND_SECONDARY, COLOR_PRIMARY, COLOR_TEXT_PRIMARY } from '@Data/constants';
+import { COLOR_BACKGROUND_SECONDARY, COLOR_PRIMARY } from '@Data/constants';
 
 // Icons
 import CrownIcon from '@Icons/CrownIcon';
@@ -26,19 +26,32 @@ import useBuyPremiumUser from '@Rest/user/buyPremiumUser';
 import { setPremium } from '@Redux/reducers/userReducer';
 
 
+const TAX_PRICE = 1.19;
+
 const ReviewSummaryScreen = ({ navigation, route }) => {
-	const [taxPrice, setTaxPrice] = useState<number>(1.19)
-	const { buyData } = route.params;
+	const buyData = route?.params?.buyData;
 	const dispatch = useDispatch();
 	const [isOpenModalConfigPayment, setOpenModalConfigPayment] = useState<boolean>(false);
+	const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 	const { buyPremiumUser } = useBuyPremiumUser();
 
 	const handleBuyPremium = async () => {
-		const response = await buyPremiumUser(buyData.objecyBuy.date);
-		if (response) {
-			dispatch(setPremium(response));
-			setOpenModalConfigPayment(true);
+		if (isSubmitting || !buyData?.objecyBuy?.date) return;
+		setIsSubmitting(true);
+
+		try {
+			const response = await buyPremiumUser(buyData.objecyBuy.date);
+			if (response) {
+				dispatch(setPremium(response));
+				setOpenModalConfigPayment(true);
+			}
+		} finally {
+			setIsSubmitting(false);
 		}
+	};
+
+	if (!buyData?.objecyBuy || !buyData?.methodPayment) {
+		return null;
 	}
 
 	return (
@@ -82,12 +95,12 @@ const ReviewSummaryScreen = ({ navigation, route }) => {
 						</View>
 						<View style={styles.dataTaxContainer}>
 							<Text style={styles.dataTaxText}>{i18n.t('reviewsummary.tax')}</Text>
-							<Text style={styles.dataTaxPrice}>${taxPrice}</Text>
+							<Text style={styles.dataTaxPrice}>${TAX_PRICE}</Text>
 						</View>
 						<View style={styles.dataLine} />
 						<View style={styles.dataTotalContainer}>
 							<Text style={styles.dataTotal}>{i18n.t('reviewsummary.total')}</Text>
-							<Text style={styles.dataTotal}>${(buyData.objecyBuy.price + taxPrice).toFixed(2)}</Text>
+							<Text style={styles.dataTotal}>${(buyData.objecyBuy.price + TAX_PRICE).toFixed(2)}</Text>
 						</View>
 					</View>
 				</View>
@@ -106,8 +119,9 @@ const ReviewSummaryScreen = ({ navigation, route }) => {
 				</View>
 			</View>
 			<TouchableOpacity
-				onPress={() => handleBuyPremium()}
-				style={styles.buttonContinue}>
+				disabled={isSubmitting}
+				onPress={handleBuyPremium}
+				style={[styles.buttonContinue, isSubmitting && { opacity: 0.6 }]}>
 				<Text style={styles.buttonContinueText}>{i18n.t('reviewsummary.confirmpayment')}</Text>
 			</TouchableOpacity>
 		</View>

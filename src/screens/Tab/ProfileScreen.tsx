@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, Image, Text, TouchableOpacity } from 'react-native';
 import { FlatList, ScrollView } from 'react-native-gesture-handler';
 import { StatusBar } from 'expo-status-bar';
@@ -7,7 +7,6 @@ import { useApolloClient, useQuery } from '@apollo/client';
 import { useDispatch, useSelector } from 'react-redux';
 
 // Components
-import { BallIndicator } from '@Components/BallIndicator';
 import CrownIcon from '@Components/icons/CrownIcon';
 import SettingsIcon from '@Components/icons/SettingsIcon';
 import { AnimeCard, AnimeCardSkeleton } from '@Components/cards/Anime';
@@ -17,7 +16,7 @@ import globalStyles from '@Styles/index';
 
 // Data
 import {
-    COLOR_PRIMARY, COLOR_PRIMARY_LIGHT, COLOR_TEXT_PRIMARY,
+    COLOR_PRIMARY, COLOR_TEXT_PRIMARY, DEFAULT_AVATAR,
     ICON_APP, PROFILE_CHUNK_SIZE, PROFILE_FAVORITE_LIMIT
 } from '@Data/constants';
 
@@ -41,15 +40,15 @@ import { IInterests, IMyFavoriteGenre, IUserProfile } from '@Interfaces/ProfileS
 
 
 const ProfileScreen = ({ navigation, route }) => {
-    const { userId } = route.params;
+    const uuid = useSelector((state: RootState) => state.userReducer.uuid);
+    const userId = route?.params?.userId || uuid;
+    const isOwnProfile = uuid === userId;
     const client = useApolloClient();
     const dispatch = useDispatch();
 
-    const uuid = useSelector((state: RootState) => state.userReducer.uuid);
-
     const [isLoading, setLoading] = useState<boolean>(true);
 
-    const [topGenres, setTopGenres] = useState<IMyFavoriteGenre[]>();
+    const [topGenres, setTopGenres] = useState<IMyFavoriteGenre[]>([]);
     const [user, setUser] = useState<IUserProfile>({
         uuid: "",
         interestsIds: [],
@@ -77,41 +76,56 @@ const ProfileScreen = ({ navigation, route }) => {
         return new Map(genresData.genres.map((g) => [String(g.id), g]));
     }, [genresData]);
 
+    const handleClickFavoriteGenre = useCallback((data: IMyFavoriteGenre) => {
+        dispatch(addFilter({ id: String(data.id), text: data.label }));
+        navigation.navigate('AnimeSearchScreen');
+    }, [dispatch, navigation]);
+
     useEffect(() => {
+        let cancelled = false;
+
         const fetchData = async () => {
             if (!userId || !genreMap) return;
+            setLoading(true);
 
-            const userData = await getUserProfile(userId);
-            if (userData) {
-                const enrichedInterests = (userData.interests ?? []).map((id) => genreMap.get(String(id))).filter((g): g is IInterests => Boolean(g));
+            try {
+                const userData = await getUserProfile(userId);
+                if (cancelled || !userData) return;
+
+                const enrichedInterests = (userData.interests ?? [])
+                    .map((id) => genreMap.get(String(id)))
+                    .filter((g): g is IInterests => Boolean(g));
 
                 setUser({
                     ...userData,
-                    interestsIds: userData.interests,
+                    interestsIds: userData.interests ?? [],
                     interests: enrichedInterests,
                     animelist: [],
                 });
 
-                let animeList = userData.animelist ?? [];
+                let animeList: string[] = userData.animelist ?? [];
 
                 // ===== Get Favorite Animes =====
-                const { data } = await client.query({
-                    query: GET_ANIMES,
-                    variables: {
-                        ids: animeList.join(","),
-                        limit: Number(PROFILE_FAVORITE_LIMIT),
-                        page: 1
-                    }
-                });
+                if (animeList.length > 0) {
+                    const { data } = await client.query({
+                        query: GET_ANIMES,
+                        variables: {
+                            ids: animeList.join(","),
+                            limit: Number(PROFILE_FAVORITE_LIMIT),
+                            page: 1
+                        }
+                    });
 
-                if (data?.animes)
-                    setUser((prev) => ({ ...prev, animelist: data?.animes }));
+                    if (!cancelled && data?.animes) {
+                        setUser((prev) => ({ ...prev, animelist: data.animes }));
+                    }
+                }
 
                 // ===== Get Favorite Genres =====
-                let allAnimes = [];
-                let localCache = [];
+                let allAnimes: any[] = [];
+                let localCache: ICachedMyFavoriteGenres[] | null = null;
 
-                if (uuid == userId) {
+                if (uuid === userId) {
                     localCache = await CacheMyFavoriteGenresService.getList();
                     if (localCache) {
                         const liveIdsSet = new Set(animeList);
@@ -128,7 +142,8 @@ const ProfileScreen = ({ navigation, route }) => {
                     (_, index) => animeList.slice(index * PROFILE_CHUNK_SIZE, index * PROFILE_CHUNK_SIZE + PROFILE_CHUNK_SIZE)
                 );
 
-                for (const [index, ids] of chunks.entries()) {
+                for (const ids of chunks) {
+                    if (cancelled) return;
                     try {
                         const dataAnalytics = await client.query({
                             query: GET_ANIMESANALYTICS,
@@ -141,13 +156,12 @@ const ProfileScreen = ({ navigation, route }) => {
 
                         const animes = dataAnalytics.data?.animes ?? [];
                         allAnimes.push(...animes);
-
-                        console.log(`Loaded chunk ${index + 1}/${chunks.length}`);
-                    } catch (error: any) {
-                        console.log(`Error: Чанк ${index + 1} окончательно зафейлился`, error);
+                    } catch {
                         break;
                     }
                 }
+
+                if (cancelled) return;
 
                 const map = new Map<string, { id: string; count: number }>();
                 const cache: ICachedMyFavoriteGenres[] = [];
@@ -155,28 +169,28 @@ const ProfileScreen = ({ navigation, route }) => {
                 for (const anime of allAnimes) {
                     for (const genre of anime.genres || []) {
                         const key = isCisLocale ? genre.russian : genre.name;
+                        if (!key) continue;
 
                         const current = map.get(key);
                         if (current) {
                             current.count += 1;
                         } else {
-                            map.set(key, { id: genre.id, count: 1 });
+                            map.set(key, { id: String(genre.id), count: 1 });
                         }
                     }
-                }
 
-                for (const anime of allAnimes) {
-                    if (!anime.id || !anime.genres) continue;
-                    const animeGenres = anime.genres.map((genre: any) => ({
-                        id: genre.id,
-                        russian: genre.russian,
-                        name: genre.name
-                    }));
+                    if (anime.id && anime.genres) {
+                        const animeGenres = anime.genres.map((genre: any) => ({
+                            id: String(genre.id),
+                            russian: genre.russian,
+                            name: genre.name
+                        }));
 
-                    cache.push({
-                        id: String(anime.id),
-                        genres: animeGenres,
-                    });
+                        cache.push({
+                            id: String(anime.id),
+                            genres: animeGenres,
+                        });
+                    }
                 }
 
                 const result = [...map.entries()]
@@ -195,28 +209,44 @@ const ProfileScreen = ({ navigation, route }) => {
 
                 setTopGenres(result);
 
-                if (uuid == userId && (animeList.length != 0 || localCache.length > allAnimes.length))
+                if (uuid === userId && (animeList.length !== 0 || (localCache?.length ?? 0) > allAnimes.length)) {
                     await CacheMyFavoriteGenresService.saveList(cache);
-
-                setLoading(false);
+                }
+            } catch (err) {
+                console.warn('[ProfileScreen] Failed to load profile:', err);
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
             }
         };
 
         fetchData();
-    }, [genreMap]);
 
-    // TODO: Добавить авторизацию гугл(возможно и дискорда, так же фейсбук можно)
-    // TODO: Добавить возможность ставить что например аниме просмотренно или ожидает просмотра и тд.
-    // TODO: Добавить отображенния статуса аниме для человека, рядом с оценкой показывать просмотренно или нет
-    // TODO: Начать вести статистику просмотра аниме и тд.
+        return () => {
+            cancelled = true;
+        };
+    }, [genreMap, userId, uuid, client, handleClickFavoriteGenre]);
 
-    const handleClickFavoriteGenre = (data: IMyFavoriteGenre) => {
-        dispatch(addFilter({ id: Number(data.id), text: data.label }));
-        navigation.navigate('AnimeSearchScreen');
-    }
+    const renderAnimeItem = useCallback(({ item }: { item: any }) => (
+        <AnimeCard navigation={navigation}
+            item={item}
+            width={130}
+            height={175} />
+    ), [navigation]);
 
-    if (!user)
-        return <BallIndicator color={COLOR_PRIMARY_LIGHT} size={70} count={8} />;
+    const emptyAnimeListComponent = useMemo(() => {
+        if (!isLoading) return null;
+        return (
+            <>
+                {Array.from({ length: 10 }, (_, i) => (
+                    <AnimeCardSkeleton key={i}
+                        width={130}
+                        height={175} />
+                ))}
+            </>
+        );
+    }, [isLoading]);
 
     return (
         <ScrollView
@@ -226,17 +256,19 @@ const ProfileScreen = ({ navigation, route }) => {
             <StatusBar style='light' />
             <View style={styles.headerContainer}>
                 <View style={{ flexDirection: 'row' }}>
-                    <Image source={ICON_APP} style={styles.HeaderScreenIcon} />
+                    <Image source={ICON_APP} style={globalStyles.HeaderScreenIcon} />
                     <Text style={styles.headerText}>{i18n.t('navigation.profile')}</Text>
                 </View>
-                <TouchableOpacity onPress={() => navigation.navigate('SettingsScreen')}>
-                    <SettingsIcon Color={COLOR_TEXT_PRIMARY} Style={{}} />
-                </TouchableOpacity>
+                {isOwnProfile && (
+                    <TouchableOpacity onPress={() => navigation.navigate('SettingsScreen')}>
+                        <SettingsIcon Color={COLOR_TEXT_PRIMARY} Style={{}} />
+                    </TouchableOpacity>
+                )}
             </View>
             <View style={styles.profileContainer}>
                 <View style={styles.avatarContainer}>
                     <Image
-                        source={!isLoading && { uri: user.profile.avatar }}
+                        source={!isLoading && user.profile?.avatar ? { uri: user.profile.avatar } : DEFAULT_AVATAR}
                         style={styles.avatarImage} />
                 </View>
                 <View style={styles.profileUserData}>
@@ -281,25 +313,14 @@ const ProfileScreen = ({ navigation, route }) => {
                 data={user.animelist}
                 horizontal
                 nestedScrollEnabled={true}
-                keyExtractor={(item) => item.id}
-                renderItem={({ item }) => (
-                    <AnimeCard navigation={navigation}
-                        item={item}
-                        width={130}
-                        height={175} />
-                )}
-                ListEmptyComponent={() =>
-                    Array.from({ length: 10 }).map((_, i) => (
-                        <AnimeCardSkeleton key={i}
-                            width={130}
-                            height={175} />
-                    ))
-                }
+                keyExtractor={(item) => String(item.id)}
+                renderItem={renderAnimeItem}
+                ListEmptyComponent={emptyAnimeListComponent}
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ paddingHorizontal: 5, height: '100%', marginTop: 9 }} />
             <View style={styles.chartContainer}>
                 <Text style={styles.chartTitle}>{i18n.t('profile.favoritegenres')}</Text>
-                {!isLoading &&
+                {!isLoading && topGenres.length > 0 &&
                     <BarChart data={topGenres}
                         barWidth={48}
                         spacing={20}
@@ -327,7 +348,6 @@ const ProfileScreen = ({ navigation, route }) => {
 
 
 const styles = StyleSheet.create({
-	...globalStyles,
     chartContainer: {
         width: '94%',
         alignSelf: 'center',

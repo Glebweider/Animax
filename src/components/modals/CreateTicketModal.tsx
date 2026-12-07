@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { View, Text, Modal, StyleSheet, TextInput, TouchableOpacity, ScrollView } from 'react-native';
 
 // Styles
@@ -9,7 +9,7 @@ import { socket } from '@Utils/socket';
 
 // Data
 import {
-	COLOR_BACKGROUND_SECONDARY, COLOR_PRIMARY,
+	COLOR_PRIMARY,
 	COLOR_PRIMARY_DARK, COLOR_TEXT_PRIMARY,
 	COLOR_TEXT_TERTIARY
 } from '@Data/constants';
@@ -24,24 +24,26 @@ interface ModalProps {
 const CreateTicketModal: React.FC<ModalProps> = ({ visible, setVisible }) => {
 	const [textReason, setTextReason] = useState<string>('');
 	const [selectedTags, setSelectedTags] = useState<{ id: string; text: string; }[]>([]);
-	const [isEnabledButton, setEnabledButton] = useState<boolean>(true);
 
-	useEffect(() => {
-		if (textReason.length > 4 && selectedTags.length >= 1) {
-			setEnabledButton(false);
-		}
-	}, [textReason, selectedTags]);
+	const isDisabled = textReason.trim().length <= 4 || selectedTags.length < 1;
 
-	const createTicket = () => {
-		socket.emit('createTicket', {
-			reason: textReason,
-			tags: selectedTags
-		});
+	const closeModal = () => {
+		setTextReason('');
+		setSelectedTags([]);
 		setVisible(false);
 	};
 
+	const createTicket = () => {
+		if (isDisabled) return;
+		socket?.emit('createTicket', {
+			reason: textReason.trim(),
+			tags: selectedTags
+		});
+		closeModal();
+	};
+
 	return (
-		<Modal transparent visible={visible} animationType="slide">
+		<Modal transparent visible={visible} animationType="slide" onRequestClose={closeModal}>
 			<View style={globalStyles.ModalContainer}>
 				<View style={styles.modalContent}>
 					<Text style={styles.titleText}>Create Ticket</Text>
@@ -89,12 +91,12 @@ const CreateTicketModal: React.FC<ModalProps> = ({ visible, setVisible }) => {
 					<View style={styles.containerButtons}>
 						<TouchableOpacity
 							style={styles.containerButtonCancel}
-							onPress={() => setVisible(false)}>
+							onPress={closeModal}>
 							<Text style={styles.textButton}>Cancel</Text>
 						</TouchableOpacity>
 						<TouchableOpacity
-							style={styles.containerButtonCreate}
-							disabled={isEnabledButton}
+							style={[styles.containerButtonCreate, isDisabled && { opacity: 0.5 }]}
+							disabled={isDisabled}
 							onPress={createTicket}>
 							<Text style={styles.textButton}>Create Ticket</Text>
 						</TouchableOpacity>
@@ -106,7 +108,6 @@ const CreateTicketModal: React.FC<ModalProps> = ({ visible, setVisible }) => {
 };
 
 const styles = StyleSheet.create({
-	...globalStyles,
 	tagsContainer: {
 		width: '94%',
 		height: 36,
@@ -133,15 +134,6 @@ const styles = StyleSheet.create({
 		color: COLOR_PRIMARY,
 		fontFamily: 'Outfit',
 		fontSize: 10
-	},
-	containerTag: {
-		margin: 7,
-		marginTop: 10,
-		width: 150,
-		height: 200,
-		borderRadius: 15,
-		flexDirection: 'row',
-		backgroundColor: COLOR_BACKGROUND_SECONDARY
 	},
 	titleText: {
 		...globalStyles.TextPrimary,

@@ -8,56 +8,52 @@
 		],
 		"experimentalDecorators": true,
 		"emitDecoratorMetadata": true,
-		"moduleResolution": "node",
-		"module": "commonjs",
 		"noEmit": true,
-		"target": "es2017",
 		"skipLibCheck": true,
 		"resolveJsonModule": true,
 		"strict": false,
-		"baseUrl": ".",
 		"paths": {
 			"@Data/*": [
-				"src/data/*"
+				"./src/data/*"
 			],
 			"@Components/*": [
-				"src/components/*"
+				"./src/components/*"
 			],
 			"@Modal/*": [
-				"src/components/modals/*"
+				"./src/components/modals/*"
 			],
 			"@Icons/*": [
-				"src/components/icons/*"
+				"./src/components/icons/*"
 			],
 			"@Utils/*": [
-				"src/utils/*"
+				"./src/utils/*"
 			],
 			"@Rest/*": [
-				"src/utils/api/rest/*"
+				"./src/utils/api/rest/*"
 			],
 			"@GraphQl/*": [
-				"src/utils/api/graphql/*"
+				"./src/utils/api/graphql/*"
 			],
 			"@Stack/*": [
-				"src/screens/Stack/*"
+				"./src/screens/Stack/*"
 			],
 			"@Tab/*": [
-				"src/screens/Tab/*"
+				"./src/screens/Tab/*"
 			],
 			"@Redux/*": [
-				"src/redux/*"
+				"./src/redux/*"
 			],
 			"@Assets/*": [
-				"assets/*"
+				"./assets/*"
 			],
 			"@Interfaces/*": [
-				"src/interfaces/*"
+				"./src/interfaces/*"
 			],
 			"@Locales/*": [
-				"src/locales/*"
+				"./src/locales/*"
 			],
 			"@Styles/*": [
-				"src/styles/*"
+				"./src/styles/*"
 			]
 		}
 	},

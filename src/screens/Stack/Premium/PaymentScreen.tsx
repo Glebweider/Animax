@@ -6,7 +6,7 @@ import { useState } from 'react';
 import BackButton from '@Components/buttons/Back';
 
 // Data
-import { COLOR_BACKGROUND_SECONDARY, COLOR_PRIMARY, COLOR_TEXT_PRIMARY } from '@Data/constants';
+import { COLOR_PRIMARY } from '@Data/constants';
 import { PAYMENT_METHODS } from '@Data/paymentMethods';
 
 // Utils
@@ -22,13 +22,8 @@ interface IPaymentMethod {
 }
 
 const PaymentScreen = ({ navigation, route }) => {
-	const [selectPaymentMethod, setSelectPaymentMethod] = useState<IPaymentMethod>({
-		textPaymentMethod: 'PayPal',
-		iconPaymentMethod: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/31/Apple_logo_white.svg/1200px-Apple_logo_white.svg.png',
-		iconPaymentMethodWidth: 24,
-		iconPaymentMethodHeight: 24,
-	});
-	const { objecyBuy } = route.params;
+	const [selectPaymentMethod, setSelectPaymentMethod] = useState<IPaymentMethod>(PAYMENT_METHODS[0]);
+	const objecyBuy = route?.params?.objecyBuy;
 
 	return (
 		<View style={styles.container}>
@@ -46,7 +41,13 @@ const PaymentScreen = ({ navigation, route }) => {
 							<View style={styles.paymentCardData}>
 								<Image
 									source={{ uri: method.iconPaymentMethod }}
-									style={styles.paymentMethodIcon} />
+									style={[
+										styles.paymentMethodIcon,
+										{
+											width: method.iconPaymentMethodWidth,
+											height: method.iconPaymentMethodHeight,
+										}
+									]} />
 								<Text style={styles.paymentMethodText}>
 									{method.textPaymentMethod}
 								</Text>

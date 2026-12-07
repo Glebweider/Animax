@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import globalStyles from '@Styles/index';
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { useQuery } from '@apollo/client';
@@ -27,20 +27,11 @@ const AuthAccountSetupInterestScreen = ({ navigation }) => {
 	const dispatch = useDispatch();
 	const InterestsState = useSelector((state: RootState) => state.authReducer);
 
-	const { data } = useQuery(GET_GENRES);
+	const { data, loading, error } = useQuery(GET_GENRES);
 
-	const [isActiveButton, setActiveButton] = useState<boolean>(false);
-	const [genresAnime, setGenresAnime] = useState<IInterest[]>([]);
-
-	useEffect(() => {
-		if (data) {
-			setGenresAnime(data.genres);
-		}
-	}, [data]);
-
-	useEffect(() => {
-		setActiveButton(InterestsState.interests.length > 0);
-	}, [InterestsState.interests]);
+	const genresAnime: IInterest[] = data?.genres ?? [];
+	const selectedInterestsSet = useMemo(() => new Set(InterestsState.interests), [InterestsState.interests]);
+	const hasInterests = InterestsState.interests.length > 0;
 
 	return (
 		<View style={styles.container}>
@@ -51,24 +42,26 @@ const AuthAccountSetupInterestScreen = ({ navigation }) => {
 				<View style={{ width: '90%' }}>
 					<Text style={styles.titleText}>Choose your interests and get the best anime recommendations. Don't worry, you can always change it later.</Text>
 				</View>
-				{genresAnime.length >= 1 ?
+				{loading ? (
+					<BallIndicator color={COLOR_PRIMARY_LIGHT} size={90} count={8} />
+				) : error ? (
+					<Text style={[styles.titleText, { marginTop: 30, textAlign: 'center' }]}>{error.message}</Text>
+				) : (
 					<View style={styles.interestsContainer}>
-						{genresAnime.map((data) => (
+						{genresAnime.map((genre) => (
 							<TouchableOpacity
-								key={data.id}
-								onPress={() => dispatch(addInterest(data.id))}
+								key={genre.id}
+								onPress={() => dispatch(addInterest(genre.id))}
 								style={[
 									styles.interestContainer,
-									InterestsState.interests.some((id) => id === data.id)
+									selectedInterestsSet.has(genre.id)
 									&& { backgroundColor: COLOR_PRIMARY }
 								]}>
-								<Text style={styles.interestText}>{data.name}</Text>
+								<Text style={styles.interestText}>{genre.name}</Text>
 							</TouchableOpacity>
 						))}
 					</View>
-					:
-					<BallIndicator color={COLOR_PRIMARY_LIGHT} size={90} count={8} />
-				}
+				)}
 			</ScrollView>
 			<View style={styles.buttonsContainer}>
 				<ApplyButton
@@ -79,7 +72,7 @@ const AuthAccountSetupInterestScreen = ({ navigation }) => {
 
 				<ApplyButton
 					onPress={() => navigation.navigate('AuthAccountSetupData')}
-					isActiveButton={!isActiveButton}
+					isActiveButton={!hasInterests}
 					style={styles.applyButton}
 					text={'Continue'} />
 			</View>
@@ -126,7 +119,6 @@ const styles = StyleSheet.create({
 	},
 	interestsContainer: {
 		width: '94%',
-		height: '72%',
 		flexDirection: 'row',
 		flexWrap: 'wrap'
 	},

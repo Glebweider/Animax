@@ -35,8 +35,16 @@ const ForgotPasswordCodeVerifyScreen = ({ navigation }) => {
 	const [timeLeft, setTimeLeft] = useState<number>(calculateTimeLeft);
 	const [pins, setPins] = useState<string[]>(['', '', '', '']);
 	const [focusedIndex, setFocusedIndex] = useState<number>(0);
+	const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
 	const inputRefs = useRef<Array<TextInput | null>>([null, null, null, null]);
+
+	const parseExpiresAt = (value: string | number): number => {
+		const num = Number(value);
+		if (Number.isFinite(num) && num > 0) return num;
+		const parsed = Date.parse(String(value));
+		return Number.isFinite(parsed) ? parsed : 0;
+	};
 
 	useEffect(() => {
 		setTimeLeft(calculateTimeLeft());
@@ -56,13 +64,24 @@ const ForgotPasswordCodeVerifyScreen = ({ navigation }) => {
 
 	const isCodeComplete = pins.join('').length === 4;
 	const handlePinInputChange = (index: number, text: string) => {
-		const cleanText = text.replace(/[^0-9]/g, '').slice(-1);
+		const digits = text.replace(/[^0-9]/g, '');
+
+		if (digits.length > 1) {
+			const newPins = ['', '', '', ''];
+			for (let i = 0; i < 4 && i < digits.length; i++) {
+				newPins[i] = digits[i];
+			}
+			setPins(newPins);
+			const nextFocus = Math.min(digits.length, 3);
+			inputRefs.current[nextFocus]?.focus();
+			return;
+		}
 
 		const newPins = [...pins];
-		newPins[index] = cleanText;
+		newPins[index] = digits;
 		setPins(newPins);
 
-		if (cleanText !== '' && index < pins.length - 1)
+		if (digits !== '' && index < pins.length - 1)
 			inputRefs.current[index + 1]?.focus();
 	};
 
@@ -78,20 +97,31 @@ const ForgotPasswordCodeVerifyScreen = ({ navigation }) => {
 	};
 
 	const handlePinSubmit = async () => {
-		if (!isCodeComplete) return;
+		if (!isCodeComplete || timeLeft <= 0 || isSubmitting) return;
+		setIsSubmitting(true);
 
-		const enteredPin = pins.join('');
-		if (await recoverPasswordUser(state.data, enteredPin))
-			navigation.navigate('ForgotPasswordResetPasswordScreen');
+		try {
+			const enteredPin = pins.join('');
+			if (await recoverPasswordUser(state.data, enteredPin))
+				navigation.navigate('ForgotPasswordResetPasswordScreen');
+		} finally {
+			setIsSubmitting(false);
+		}
 	};
 
 	const handleResendCode = async () => {
+		if (isSubmitting) return;
+		setIsSubmitting(true);
 		setPins(['', '', '', '']);
 		inputRefs.current[0]?.focus();
 
-		const response = await forgotPasswordUser(state.data);
-		if (response)
-			dispatch(setExpiresAt(Number(response.expiresAt)));
+		try {
+			const response = await forgotPasswordUser(state.data);
+			if (response)
+				dispatch(setExpiresAt(parseExpiresAt(response.expiresAt)));
+		} finally {
+			setIsSubmitting(false);
+		}
 	};
 
 	return (
@@ -119,7 +149,7 @@ const ForgotPasswordCodeVerifyScreen = ({ navigation }) => {
 							onFocus={() => setFocusedIndex(index)}
 							value={pin}
 							keyboardType="numeric"
-							maxLength={1} />
+							maxLength={index === 0 ? 4 : 1} />
 					))}
 				</View>
 
@@ -141,7 +171,7 @@ const ForgotPasswordCodeVerifyScreen = ({ navigation }) => {
 
 			<ApplyButton
 				onPress={handlePinSubmit}
-				isActiveButton={!isCodeComplete && timeLeft >= 0}
+				isActiveButton={!isCodeComplete || timeLeft <= 0 || isSubmitting}
 				style={{ width: '90%' }}
 				text="Verify" />
 		</View>

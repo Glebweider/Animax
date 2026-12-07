@@ -7,8 +7,10 @@ export const Formatter = {
         if (isNaN(parsedDate.getTime()))
             return 'Invalid date';
 
-        const now = Date.now();
-        const diffDays = Math.floor((now - parsedDate.getTime()) / 86400000);
+        const today = new Date();
+        const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+        const startOfTarget = new Date(parsedDate.getFullYear(), parsedDate.getMonth(), parsedDate.getDate()).getTime();
+        const diffDays = Math.round((startOfToday - startOfTarget) / 86400000);
 
         const hours = String(parsedDate.getHours()).padStart(2, '0');
         const minutes = String(parsedDate.getMinutes()).padStart(2, '0');
@@ -25,7 +27,10 @@ export const Formatter = {
     commentDate(date: DateInput): string {
         const parsedDate = new Date(date);
 
-        const diffMs = Date.now() - parsedDate.getTime();
+        if (isNaN(parsedDate.getTime()))
+            return '';
+
+        const diffMs = Math.max(0, Date.now() - parsedDate.getTime());
 
         const seconds = Math.floor(diffMs / 1000);
         if (seconds < 60)
@@ -49,11 +54,15 @@ export const Formatter = {
     time(date: DateInput): string {
         const parsedDate = new Date(date);
 
+        if (isNaN(parsedDate.getTime()))
+            return '00:00';
+
         return `${String(parsedDate.getHours()).padStart(2, '0')}:${String(parsedDate.getMinutes()).padStart(2, '0')}`;
     },
 
     mmss(ms: number): string {
-        const totalSeconds = Math.floor(ms / 1000);
+        const safeMs = Number.isFinite(ms) ? Math.max(0, ms) : 0;
+        const totalSeconds = Math.floor(safeMs / 1000);
 
         const minutes = Math.floor(totalSeconds / 60);
         const seconds = totalSeconds % 60;
@@ -62,7 +71,8 @@ export const Formatter = {
     },
 
     duration(ms: number): string {
-        const seconds = Math.floor(ms / 1000);
+        const safeMs = Number.isFinite(ms) ? Math.max(0, ms) : 0;
+        const seconds = Math.floor(safeMs / 1000);
 
         if (seconds === 0)
             return '0';
@@ -75,19 +85,18 @@ export const Formatter = {
         if (hours > 0)
             return `${hours} ч. ${remainingMinutes} мин.`;
 
+        if (minutes === 0)
+            return `< 1 мин.`;
+
         return `${minutes} мин.`;
     },
 
     playerTime(ms: number): string {
-        const totalSeconds = Math.floor(ms / 1000);
-
-        const minutes = Math.floor(totalSeconds / 60);
-        const seconds = totalSeconds % 60;
-
-        return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        return this.mmss(ms);
     },
 
     views(n: number): string {
+        if (!Number.isFinite(n) || n < 0) return '0';
         if (n < 1000) return String(n);
 
         const value = n / 1000;

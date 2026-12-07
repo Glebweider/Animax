@@ -24,16 +24,16 @@ interface AnimeCardProps {
 	style?: StyleProp<ViewStyle>;
 }
 
-export const AnimeCardSkeleton: React.FC<AnimeCardSkeletonProps> = ({ width = 174, height = 242, style }) => {
+export const AnimeCardSkeleton: React.FC<AnimeCardSkeletonProps> = React.memo(({ width = 174, height = 242, style }) => {
 	return (
 		<View style={[styles.container, { width, height }, style]}>
 			<View style={styles.posterSkeleton} />
 			<View style={styles.scoreSkeleton} />
 		</View>
 	);
-};
+});
 
-export const AnimeCard: React.FC<AnimeCardProps> = ({
+export const AnimeCard: React.FC<AnimeCardProps> = React.memo(({
 	navigation,
 	onPress,
 	item,
@@ -41,27 +41,30 @@ export const AnimeCard: React.FC<AnimeCardProps> = ({
 	width = 174,
 	height = 242,
 }) => {
+	const numericScore = Number(item?.score);
+	const formattedScore = Number.isFinite(numericScore) ? numericScore.toFixed(1) : '0.0';
+
 	return (
 		<TouchableOpacity
 			onPress={() => onPress
 				? onPress()
-				: navigation.navigate('AnimeScreen', { animeId: item.id })
+				: navigation?.navigate('AnimeScreen', { animeId: item.id })
 			}
 			style={[styles.container, { width, height }, style]} >
 			<View style={styles.scoreBadge}>
-				<Text style={styles.scoreText}>{Number(item.score).toFixed(1)}</Text>
+				<Text style={styles.scoreText}>{formattedScore}</Text>
 			</View>
-			{(item.rating === 'r_plus' || item.rating === 'rx') && (
+			{(item?.rating === 'r_plus' || item?.rating === 'rx') && (
 				<View style={styles.ratingBadge}>
 					<Text style={styles.ratingText}>18+</Text>
 				</View>
 			)}
 			<Image
-				source={item.poster?.originalUrl ? { uri: item.poster.originalUrl } : DEFAULT_POSTER}
+				source={item?.poster?.originalUrl ? { uri: item.poster.originalUrl } : DEFAULT_POSTER}
 				style={styles.posterImage} />
 		</TouchableOpacity>
 	);
-};
+});
 
 const styles = StyleSheet.create({
 	container: {

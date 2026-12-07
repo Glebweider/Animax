@@ -1,1 +1,1 @@
-export * from './updateTimeSpent';
+export { default as useUpdateTimeSpent } from './updateTimeSpent';

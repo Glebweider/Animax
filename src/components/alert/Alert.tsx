@@ -19,9 +19,15 @@ const Alert: React.FC<AlertProps> = ({ message, onClose }) => {
             toValue: 1,
             duration: 400,
             easing: Easing.out(Easing.ease),
-            useNativeDriver: false,
+            useNativeDriver: true,
         }).start();
-    }, [scaleAnim]);
+
+        const timer = setTimeout(() => {
+            onClose();
+        }, 4500);
+
+        return () => clearTimeout(timer);
+    }, [scaleAnim, onClose]);
 
     const animatedStyle = {
         transform: [
@@ -33,8 +39,6 @@ const Alert: React.FC<AlertProps> = ({ message, onClose }) => {
             },
         ],
     };
-
-    setTimeout(() => onClose(), 4500)
 
     return (
         <View style={styles.overlay}>

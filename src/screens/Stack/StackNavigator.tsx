@@ -26,7 +26,6 @@ import RecomendationsAnimeScreen from '@Stack/RecomendationsAnimeScreen';
 import NotificationScreen from '@Stack/Settings/NotificationScreen';
 import SettingsScreen from '@Stack/Settings/SettingsScreen';
 import ReportScreen from '@Stack/ReportScreen';
-import SecurityScreen from '@Stack/Settings/SecurityScreen';
 import CommentsScreen from '@Stack/CommentsScreen';
 
 const Stack = createStackNavigator();

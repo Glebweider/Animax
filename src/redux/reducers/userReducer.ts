@@ -94,7 +94,9 @@ const userSlice = createSlice({
 			state.animelist = state.animelist.filter(animeId => animeId !== action.payload);
 		},
 		addAnime: (state, action: PayloadAction<string>) => {
-			state.animelist.push(action.payload);
+			if (!state.animelist.includes(action.payload)) {
+				state.animelist.push(action.payload);
+			}
 		},
 		setPremium: (state, action: PayloadAction<IUserPremium>) => {
 			state.premium.premium = action.payload.premium;

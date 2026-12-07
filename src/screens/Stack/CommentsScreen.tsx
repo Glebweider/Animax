@@ -1,7 +1,7 @@
-import { FlatList, StyleSheet, View, Text, Image, TouchableOpacity, TextInput } from 'react-native';
+import { FlatList, StyleSheet, View, Text, Image, TouchableOpacity, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 import { useSelector } from 'react-redux';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 // Styles
 import globalStyles from '@Styles/index';
@@ -52,10 +52,11 @@ const CommentsScreen = ({ navigation, route }) => {
 	const [isLoading, setLoading] = useState<boolean>(false);
 	const [hasMore, setHasMore] = useState<boolean>(true);
 
-	const [commentsCountNew, setCommentsCountNew] = useState<number>(0);
+	const [commentsCountNew, setCommentsCountNew] = useState<number>(commentsCount ?? 0);
 	const [page, setPage] = useState<number>(1);
 
 	const [textInput, setTextInput] = useState<string>('');
+	const isLoadingRef = useRef<boolean>(false);
 
 
 	const { getComments } = useGetComments();
@@ -65,9 +66,10 @@ const CommentsScreen = ({ navigation, route }) => {
 
 	const inputRef = useRef<TextInput>(null);
 
-	const loadComments = async () => {
-		if (isLoading || !hasMore || (repliesPagination && repliesPagination[animeId] >= commentsCount)) return;
+	const loadComments = useCallback(async () => {
+		if (isLoadingRef.current || !hasMore) return;
 
+		isLoadingRef.current = true;
 		setLoading(true);
 
 		try {
@@ -82,26 +84,22 @@ const CommentsScreen = ({ navigation, route }) => {
 		} catch (error) {
 			console.error("Ошибка загрузки комментариев:", error);
 		} finally {
+			isLoadingRef.current = false;
 			setLoading(false);
 		}
-	};
+	}, [animeId, getComments, hasMore, page]);
 
 	useEffect(() => {
 		loadComments();
 	}, []);
 
 	useEffect(() => {
-		if (textInput.length > 150) {
-			showAlert('The comment cannot be longer than 150 characters.');
+		const trimmed = textInput.trim();
+		const codePattern = /<script|<\/script|<|>/i;
+		if (trimmed.length === 0 || textInput.length > 150 || codePattern.test(textInput)) {
 			setCommentVerify(false);
 		} else {
-			const codePattern = /<script|<\/script|<|>/i;
-			if (codePattern.test(textInput)) {
-				showAlert('Comments cannot contain code or HTML tags.');
-				setCommentVerify(false);
-			} else {
-				setCommentVerify(true);
-			}
+			setCommentVerify(true);
 		}
 	}, [textInput]);
 
@@ -110,16 +108,16 @@ const CommentsScreen = ({ navigation, route }) => {
 		return parentComment ? parentComment.username : '';
 	};
 
-	const handleReply = (id: string, userId: string, username: string) => {
+	const handleReply = (id: string, targetUserId: string, username: string) => {
 		inputRef.current?.focus();
 		setReplyingUser({
 			messageId: id,
-			userId: userId,
+			userId: targetUserId,
 			username: username
 		});
 	};
 
-	const handleBlur = () => {
+	const clearReply = () => {
 		inputRef.current?.blur();
 		setReplyingUser({
 			messageId: '',
@@ -169,8 +167,8 @@ const CommentsScreen = ({ navigation, route }) => {
 		}
 	};
 
-	const isCommentLikedByUser = (likedByUserIds: string[]): boolean => {
-		return likedByUserIds.includes(userId);
+	const isCommentLikedByUser = (likedByUserIds?: string[]): boolean => {
+		return Array.isArray(likedByUserIds) && likedByUserIds.includes(userId);
 	};
 
 	const handleChangeLike = async (commentId: string, action: 'like' | 'dislike') => {
@@ -178,7 +176,7 @@ const CommentsScreen = ({ navigation, route }) => {
 
 		setComments(prevComments =>
 			prevComments.map(comment => {
-				const updateLikes = (item) => {
+				const updateLikes = (item: IComment): IComment => {
 					let newLikedByUserIds = [...(item.likedByUserIds || [])];
 					let newLikes = item.likes;
 
@@ -201,35 +199,45 @@ const CommentsScreen = ({ navigation, route }) => {
 					};
 				};
 
-				if (comment.id === commentId) {
-					comment = updateLikes(comment);
-				}
+				const updatedComment = comment.id === commentId ? updateLikes(comment) : comment;
+				const updatedReplies = (updatedComment.replies || []).map(reply =>
+					reply.id === commentId ? updateLikes(reply) : reply
+				);
 
-				comment.replies = comment.replies.map(reply => {
-					if (reply.id === commentId) {
-						return updateLikes(reply);
-					}
-					return reply;
-				});
-
-				return comment;
+				return {
+					...updatedComment,
+					replies: updatedReplies,
+				};
 			})
 		);
 	};
 
 	const handleSendComment = async () => {
-		const data = await addComment(animeId, textInput, replyingUser.messageId && replyingUser.messageId);
+		const trimmed = textInput.trim();
+		if (!trimmed) return;
+		if (trimmed.length > 150) {
+			showAlert('The comment cannot be longer than 150 characters.');
+			return;
+		}
+		if (/<script|<\/script|<|>/i.test(trimmed)) {
+			showAlert('Comments cannot contain code or HTML tags.');
+			return;
+		}
+
+		const parentId = replyingUser.messageId || undefined;
+		const data = await addComment(animeId, trimmed, parentId);
 		if (data) {
 			setCommentsCountNew(prevCount => prevCount + 1);
 
-			if (data.parentCommentId) {
+			if (data.parentCommentId && parentId) {
 				setComments(prevComments =>
 					prevComments.map(comment => {
-						if (comment.id === replyingUser.messageId) {
+						if (comment.id === parentId) {
 							return {
 								...comment,
+								repliesCount: (comment.repliesCount || 0) + 1,
 								replies: [
-									...comment.replies,
+									...(comment.replies || []),
 									data
 								]
 							};
@@ -237,6 +245,11 @@ const CommentsScreen = ({ navigation, route }) => {
 						return comment;
 					})
 				);
+				setOpenedReplies(prev => ({ ...prev, [parentId]: true }));
+				setRepliesPagination(prev => ({
+					...prev,
+					[parentId]: (prev[parentId] || 0) + 1
+				}));
 			} else {
 				setComments(prevComments => [
 					...prevComments,
@@ -244,23 +257,29 @@ const CommentsScreen = ({ navigation, route }) => {
 				]);
 			}
 			setTextInput('');
-		};
+		}
 
-		handleBlur();
+		clearReply();
+	};
+
+	const navigateToProfile = (targetUserId: string) => {
+		navigation.navigate('HomeScreen', { screen: 'Profile', params: { userId: targetUserId } });
 	};
 
 	return (
-		<View style={globalStyles.FullScreen}>
+		<KeyboardAvoidingView
+			style={globalStyles.FullScreen}
+			behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
 			<StatusBar style='light' />
 			<BackButton navigation={navigation} text={`${Formatter.views(commentsCountNew)} ${i18n.t('anime.comments')}`} />
 			<FlatList
 				data={comments}
 				style={{ width: '98%', marginTop: 15 }}
-				keyExtractor={(item, index) => index.toString()}
+				keyExtractor={(item, index) => String(item.id ?? index)}
 				renderItem={({ item }) => (
 					<View>
 						<View style={styles.commentContainer}>
-							<TouchableOpacity onPress={() => navigation.navigate('Profile', { userId: item.userId })}>
+							<TouchableOpacity onPress={() => navigateToProfile(item.userId)}>
 								<Image
 									source={{ uri: item.avatar }}
 									style={styles.avatar} />
@@ -297,10 +316,10 @@ const CommentsScreen = ({ navigation, route }) => {
 						</View>
 						<View style={{ marginLeft: 25 }}>
 							{openedReplies[item.id] && item.replies && item.replies.map((reply, index) => (
-								<View key={index} style={styles.replyContainer}>
-									<TouchableOpacity onPress={() => navigation.navigate('Profile', { userId: item.userId })}>
+								<View key={reply.id ?? index} style={styles.replyContainer}>
+									<TouchableOpacity onPress={() => navigateToProfile(reply.userId)}>
 										<Image
-											source={{ uri: item.avatar }}
+											source={{ uri: reply.avatar }}
 											style={styles.avatar} />
 									</TouchableOpacity>
 									<View style={styles.commentContent}>
@@ -310,9 +329,9 @@ const CommentsScreen = ({ navigation, route }) => {
 											</Text>
 										)}
 										<View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-											{item.premium && <CrownIcon Width={32} Height={28} Color={COLOR_PRIMARY} />}
+											{reply.premium && <CrownIcon Width={32} Height={28} Color={COLOR_PRIMARY} />}
 											<Text style={styles.username}>
-												{item.username}
+												{reply.username}
 											</Text>
 										</View>
 										<Text style={styles.commentText}>
@@ -360,34 +379,32 @@ const CommentsScreen = ({ navigation, route }) => {
 				)}
 				onEndReached={loadComments}
 				onEndReachedThreshold={0.1}
-				ListEmptyComponent={isLoading &&
+				ListEmptyComponent={isLoading ? (
 					<View style={{ height: 80 }}>
 						<BallIndicator color={COLOR_PRIMARY_DARK} size={50} count={8} />
 					</View>
-				} />
+				) : null} />
 			<View style={styles.footer}>
 				<TextInput
 					ref={inputRef}
 					style={styles.input}
-					onBlur={handleBlur}
 					placeholderTextColor="#7A7D84"
 					placeholder={replyingUser.username ? `Replying to ${replyingUser.username}` : "Add comment..."}
 					keyboardType="default"
 					onChangeText={(newText) => setTextInput(newText)}
 					value={textInput} />
 				<TouchableOpacity
-					onPress={() => handleSendComment()}
+					onPress={handleSendComment}
 					disabled={!isCommentVerify}
 					style={[styles.buttonApplyContainer, isCommentVerify ? { backgroundColor: '#15D75A' } : { backgroundColor: COLOR_PRIMARY }]}>
 					<SendIcon Color={COLOR_TEXT_PRIMARY} Style={{}} />
 				</TouchableOpacity>
 			</View>
-		</View>
+		</KeyboardAvoidingView>
 	);
 };
 
 const styles = StyleSheet.create({
-	...globalStyles,
 	input: {
 		...globalStyles.Input,
 		flex: 0,

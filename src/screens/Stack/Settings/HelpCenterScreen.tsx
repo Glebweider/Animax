@@ -1,6 +1,6 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity, Animated, Easing, Image } from 'react-native';
 import globalStyles from '@Styles/index';
-import { useEffect, useRef, useState } from 'react';
 import { FlatList } from 'react-native-gesture-handler';
 
 // Components
@@ -26,44 +26,71 @@ import { ITicket } from '@Interfaces/HelpCenterScreen.interface';
 import useGetUserTickets from '@Rest/user/getUserTickets';
 
 
-const HelpCenterScreen = ({ navigation }) => {
-	const [selectMethodHelp, setSelectMethodHelp] = useState<string>('SUPPORT');
+const TicketCard = React.memo(({ item, onPress }: { item: ITicket; onPress: (ticket: ITicket) => void }) => (
+	<TouchableOpacity
+		style={styles.containerTicket}
+		onPress={() => onPress(item)}>
+		<View style={{ flexDirection: 'row', alignItems: 'center' }}>
+			<Image
+				source={{ uri: `${process.env.EXPO_PUBLIC_API_URL}/api/cdn/avatar/${item.adminId}` }}
+				style={styles.avatarTicket} />
+			<View style={styles.dataTicket}>
+				<Text style={{ color: COLOR_TEXT_PRIMARY }}>{item.adminNickname}</Text>
+				<Text
+					numberOfLines={1}
+					ellipsizeMode="tail"
+					style={{ color: '#9CA3AF', marginTop: 5, fontSize: 13 }}>
+					{item.reason}
+				</Text>
+			</View>
+		</View>
+		<Text style={{ color: '#9CA3AF', marginRight: 15, fontSize: 10, marginTop: 15 }}>
+			{Formatter.date(item.createdAt)}
+		</Text>
+	</TouchableOpacity>
+));
 
-	const [moveLeft, setMoveLeft] = useState<boolean>(true);
+const HelpCenterScreen = ({ navigation }: any) => {
+	const [selectMethodHelp, setSelectMethodHelp] = useState<'SUPPORT' | 'ContactUs'>('SUPPORT');
 	const [openModal, setOpenModal] = useState<boolean>(false);
+	const [tabBarWidth, setTabBarWidth] = useState<number>(352);
 
 	const [tickets, setTickets] = useState<ITicket[]>([]);
 
 	const moveValue = useRef(new Animated.Value(0)).current;
 	const { getUserTickets } = useGetUserTickets();
 
+	const isSupportTab = selectMethodHelp === 'SUPPORT';
+
 	useEffect(() => {
+		let cancelled = false;
+
 		const fetchData = async () => {
 			const response = await getUserTickets();
+			if (!cancelled && Array.isArray(response)) {
+				setTickets(response);
+			}
+		};
+		fetchData();
 
-			if (!response) return;
-
-			const data = await response.json();
-			setTickets(data)
-		}
-		//fetchData();
-
-		socket?.on('ticketCreated', (ticket) => {
+		const handleTicketCreated = (ticket: ITicket) => {
 			setTickets((prevTickets) => [...prevTickets, ticket]);
-		});
+		};
+
+		socket?.on('ticketCreated', handleTicketCreated);
 
 		return () => {
-			socket?.off('ticketCreated');
+			cancelled = true;
+			socket?.off('ticketCreated', handleTicketCreated);
 		};
 	}, []);
 
-
 	useEffect(() => {
 		const animation = Animated.timing(moveValue, {
-			toValue: moveLeft ? 0 : 176,
+			toValue: isSupportTab ? 0 : tabBarWidth / 2,
 			duration: 200,
 			easing: Easing.linear,
-			useNativeDriver: false,
+			useNativeDriver: true,
 		});
 
 		animation.start();
@@ -71,34 +98,15 @@ const HelpCenterScreen = ({ navigation }) => {
 		return () => {
 			animation.stop();
 		};
-	}, [moveLeft, moveValue]);
+	}, [isSupportTab, moveValue, tabBarWidth]);
 
-	const TicketCard = ({ item }) => {
-		return (
-			<TouchableOpacity
-				key={item.id}
-				style={styles.containerTicket}
-				onPress={() => navigation.navigate('ReportScreen', { ticket: item })}>
-				<View style={{ flexDirection: 'row', alignItems: 'center' }}>
-					<Image
-						source={{ uri: `${process.env.EXPO_PUBLIC_API_URL}/api/cdn/avatar/${item.adminId}` }}
-						style={styles.avatarTicket} />
-					<View style={styles.dataTicket}>
-						<Text style={{ color: COLOR_TEXT_PRIMARY }}>{item.adminNickname}</Text>
-						<Text
-							numberOfLines={1}
-							ellipsizeMode="tail"
-							style={{ color: '#9CA3AF', marginTop: 5, fontSize: 13 }}>
-							{item.reason}
-						</Text>
-					</View>
-				</View>
-				<Text style={{ color: '#9CA3AF', marginRight: 15, fontSize: 10, marginTop: 15 }}>
-					{Formatter.date(item.createdAt)}
-				</Text>
-			</TouchableOpacity>
-		)
-	}
+	const handlePressTicket = useCallback((ticket: ITicket) => {
+		navigation.navigate('ReportScreen', { ticket });
+	}, [navigation]);
+
+	const renderTicket = useCallback(({ item }: { item: ITicket }) => (
+		<TicketCard item={item} onPress={handlePressTicket} />
+	), [handlePressTicket]);
 
 	return (
 		<View style={styles.container}>
@@ -109,35 +117,30 @@ const HelpCenterScreen = ({ navigation }) => {
 			<View style={styles.methodsContainer}>
 				<View style={styles.methodsTextContainer}>
 					<TouchableOpacity
-						onPress={() => {
-							setSelectMethodHelp('SUPPORT');
-							setMoveLeft(true);
-						}}
+						onPress={() => setSelectMethodHelp('SUPPORT')}
 						style={styles.methodContainer}>
-						<Text style={selectMethodHelp == 'SUPPORT' ? styles.methodTextActive : styles.methodText}>{i18n.t('helpCenter.support')}</Text>
+						<Text style={isSupportTab ? styles.methodTextActive : styles.methodText}>{i18n.t('helpCenter.support')}</Text>
 					</TouchableOpacity>
 					<TouchableOpacity
-						onPress={() => {
-							setSelectMethodHelp('ContactUs');
-							setMoveLeft(false);
-						}}
+						onPress={() => setSelectMethodHelp('ContactUs')}
 						style={styles.methodContainer}>
-						<Text style={selectMethodHelp == 'ContactUs' ? styles.methodTextActive : styles.methodText}>{i18n.t('helpCenter.contactUs')}</Text>
+						<Text style={!isSupportTab ? styles.methodTextActive : styles.methodText}>{i18n.t('helpCenter.contactUs')}</Text>
 					</TouchableOpacity>
 				</View>
-				<View style={styles.line}>
+				<View style={styles.line} onLayout={(e) => setTabBarWidth(e.nativeEvent.layout.width)}>
 					<Animated.View style={[styles.lineActive, {
 						transform: [{ translateX: moveValue }],
 					}]} />
 				</View>
 			</View>
 			<View style={globalStyles.FullScreen}>
-				{moveLeft ?
+				{isSupportTab ?
 					<>
 						<FlatList
 							style={{ width: '92%', flexGrow: 0 }}
 							data={tickets}
-							renderItem={(item) => <TicketCard item={item.item} />}
+							keyExtractor={(item) => String(item.id)}
+							renderItem={renderTicket}
 						/>
 						{tickets.length < 2 && (
 							<TouchableOpacity style={styles.containerButton} onPress={() => setOpenModal(true)}>

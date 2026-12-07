@@ -6,7 +6,7 @@ interface AuthState {
 }
 
 interface DataState {
-	avatar: any;
+	avatar: string;
 	fullname: string;
 	nickname: string;
 	phonenumber: string;
@@ -40,18 +40,17 @@ const authSlice = createSlice({
 			state.email = action.payload.email;
 			state.password = action.payload.password;
 		},
-		setSkip: (state, action: PayloadAction<boolean>) => {
-			state.interests = [];
+		setSkip: (state, action: PayloadAction<boolean | undefined>) => {
+			if (action.payload !== false) {
+				state.interests = [];
+			}
 		},
 		addInterest: (state, action: PayloadAction<string>) => {
-			const interestExists = state.interests.find(interest => interest === action.payload);
-			if (!interestExists) {
+			const index = state.interests.indexOf(action.payload);
+			if (index === -1) {
 				state.interests.push(action.payload);
 			} else {
-				const index = state.interests.findIndex(interest => interest === action.payload);
-				if (index !== -1) {
-					state.interests.splice(index, 1);
-				}
+				state.interests.splice(index, 1);
 			}
 		},
 		setDataUser: (state, action: PayloadAction<DataState>) => {

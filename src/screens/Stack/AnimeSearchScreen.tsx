@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, TouchableOpacity, Text, Image, TextInput, ScrollView, FlatList } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import { useApolloClient } from '@apollo/client';
@@ -13,7 +13,7 @@ import SortIcon from '@Icons/SortIcon';
 // Components
 import ArrowLeftIcon from '@Components/icons/ArrowLeftIcon';
 import { useAlert } from '@Components/alert/AlertContext';
-import { AnimeCard } from '@Components/cards/Anime';
+import { AnimeCard, AnimeCardSkeleton } from '@Components/cards/Anime';
 
 // Data
 import {
@@ -45,48 +45,76 @@ const AnimeSearchScreen = ({ navigation }) => {
     
     const [animes, setAnimes] = useState<IRearchAnime[]>([]);
     const [textSearch, setTextSearch] = useState<string>('');
+    const [activeSearch, setActiveSearch] = useState<string>('');
     const [isErrorSearch, setIsErrorSearch] = useState<boolean>(false);
+    const [isLoading, setIsLoading] = useState<boolean>(true);
+    const [hasMore, setHasMore] = useState<boolean>(true);
     const [page, setPage] = useState<number>(1);
+    const isFetchingRef = useRef<boolean>(false);
 
     const fetchAnimes = useCallback(
         async (newPage: number = 1, search: string = '') => {
+            if (isFetchingRef.current) return;
+            isFetchingRef.current = true;
+            if (newPage === 1) setIsLoading(true);
+
             try {
                 const idArray = FilterState.filter.map(item => item.id);
                 const tags = idArray.join(',');
                 setIsErrorSearch(false);
 
-                const query = search ? GET_ANIMEBYSEARCH : GET_ANIMEBYGENRES;
-                const variables = search ? { page: newPage, search, genreIds: tags } : { page: newPage, limit: 50, genreIds: tags, excludeIds: '' };
+                const trimmedSearch = search.trim();
+                const query = trimmedSearch ? GET_ANIMEBYSEARCH : GET_ANIMEBYGENRES;
+                const variables = trimmedSearch
+                    ? { page: newPage, search: trimmedSearch, genreIds: tags }
+                    : { page: newPage, limit: 50, genreIds: tags, excludeIds: '' };
 
                 const { data } = await client.query({ query, variables });
 
-                if (data && data.animes.length) {
+                if (data?.animes?.length) {
+                    setHasMore(true);
                     setAnimes(prevAnimes => (newPage === 1 ? data.animes : [...prevAnimes, ...data.animes]));
                 } else {
-                    setIsErrorSearch(true);
+                    setHasMore(false);
+                    if (newPage === 1) {
+                        setAnimes([]);
+                        setIsErrorSearch(true);
+                    }
                 }
             } catch (error) {
-                showAlert(error);
-                setIsErrorSearch(true);
+                showAlert(error instanceof Error ? error.message : 'Search failed');
+                if (newPage === 1) {
+                    setIsErrorSearch(true);
+                }
+            } finally {
+                isFetchingRef.current = false;
+                if (newPage === 1) setIsLoading(false);
             }
         },
-        [FilterState.filter, client]
+        [FilterState.filter, client, showAlert]
     );
 
-    const handleEndReached = () => {
+    const handleEndReached = useCallback(() => {
+        if (isFetchingRef.current || !hasMore || isLoading) return;
         const newPage = page + 1;
         setPage(newPage);
-        fetchAnimes(newPage);
-    };
+        fetchAnimes(newPage, activeSearch);
+    }, [hasMore, isLoading, page, fetchAnimes, activeSearch]);
 
     useEffect(() => {
-        fetchAnimes();
-    }, [FilterState.filter, fetchAnimes]);
+        setPage(1);
+        setHasMore(true);
+        fetchAnimes(1, activeSearch);
+    }, [FilterState.filter, activeSearch, fetchAnimes]);
 
     const searchAnime = () => {
-        if (textSearch) {
-            setPage(1);
-            fetchAnimes(1, textSearch);
+        const trimmed = textSearch.trim();
+        setPage(1);
+        setHasMore(true);
+        if (trimmed === activeSearch) {
+            fetchAnimes(1, trimmed);
+        } else {
+            setActiveSearch(trimmed);
         }
     };
 
@@ -95,13 +123,25 @@ const AnimeSearchScreen = ({ navigation }) => {
         navigation.navigate('HomeScreen');
     };
 
+    const renderItem = useCallback(({ item }: { item: IRearchAnime }) => (
+        <AnimeCard navigation={navigation} item={item} />
+    ), [navigation]);
+
+    const skeletonList = useMemo(() => (
+        <View style={styles.skeletonGrid}>
+            {Array.from({ length: 6 }, (_, i) => (
+                <AnimeCardSkeleton key={i} />
+            ))}
+        </View>
+    ), []);
+
     return (
         <View style={globalStyles.FullScreen}>
             <View style={styles.buttonsContainer}>
                 <TouchableOpacity
                     onPress={handleBackScreen}
                     style={[styles.sortButton, { backgroundColor: COLOR_BACKGROUND_SECONDARY }]}>
-                    <ArrowLeftIcon Color={COLOR_TEXT_PRIMARY} Style={{ width: 200, height: 200 }} />
+                    <ArrowLeftIcon Color={COLOR_TEXT_PRIMARY} Style={{ width: 24, height: 24 }} />
                 </TouchableOpacity>
                 <View style={styles.searchSection}>
                     <SearchIcon Color={textSearch ? COLOR_TEXT_PRIMARY : COLOR_TEXT_TERTIARY} Style={styles.icon} />
@@ -118,7 +158,7 @@ const AnimeSearchScreen = ({ navigation }) => {
                 <TouchableOpacity
                     onPress={() => navigation.navigate('AnimeSortScreen')}
                     style={styles.sortButton}>
-                    <SortIcon Color={COLOR_PRIMARY} Style={{ width: 200, height: 200 }} />
+                    <SortIcon Color={COLOR_PRIMARY} Style={{ width: 24, height: 24 }} />
                 </TouchableOpacity>
             </View>
             {FilterState.filter.length >= 1 && (
@@ -137,15 +177,16 @@ const AnimeSearchScreen = ({ navigation }) => {
             <View style={styles.content}>
                 {!isErrorSearch ? (
                     <FlatList
-                        data={animes.length < 1 ? Array(6).fill({}) : animes}
-                        keyExtractor={(item, index) => (item.id ? item.id.toString() : `skeleton-${index}`)}
-                        renderItem={({ item }) =>
-                            <AnimeCard navigation={navigation} item={item} />
-                        }
+                        data={isLoading ? [] : animes}
+                        keyExtractor={(item) => String(item.id)}
+                        renderItem={renderItem}
+                        ListEmptyComponent={isLoading ? skeletonList : null}
                         showsVerticalScrollIndicator={false}
                         contentContainerStyle={styles.containerAnimeTop}
                         onEndReached={animes.length >= 1 ? handleEndReached : undefined}
                         onEndReachedThreshold={0.1}
+                        initialNumToRender={8}
+                        windowSize={7}
                         numColumns={2} />
                 ) : (
                     <View style={styles.errorContainer}>
@@ -162,7 +203,12 @@ const AnimeSearchScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-	...globalStyles,
+    skeletonGrid: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        rowGap: 14
+    },
     content: {
         ...globalStyles.AuthTitleContainer,
         flexGrow: 1,

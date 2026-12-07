@@ -1,1 +1,1 @@
-export * from './updateNotificationSettings';
+export { default as useUpdateNotificationSettings } from './updateNotificationSettings';

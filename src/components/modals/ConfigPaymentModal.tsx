@@ -20,16 +20,18 @@ interface ModalProps {
 
 const ConfigPaymentModal: React.FC<ModalProps> = ({ visible, setVisible, data, navigation }) => {
 	useEffect(() => {
-		if (visible) {
-			setTimeout(() => {
-				setVisible(false);
-				navigation.navigate('Profile');
-			}, 5000);
-		}
-	}, [visible]);
+		if (!visible) return;
+
+		const timer = setTimeout(() => {
+			setVisible(false);
+			navigation.navigate('Profile');
+		}, 5000);
+
+		return () => clearTimeout(timer);
+	}, [visible, setVisible, navigation]);
 
 	return (
-		<Modal transparent visible={visible} animationType="slide">
+		<Modal transparent visible={visible} animationType="slide" onRequestClose={() => setVisible(false)}>
 			<View style={globalStyles.ModalContainer}>
 				<View style={styles.modalContent}>
 					<Image
@@ -38,7 +40,7 @@ const ConfigPaymentModal: React.FC<ModalProps> = ({ visible, setVisible, data, n
 					<Text style={globalStyles.ModalTitle}>{i18n.t('reviewsummary.modal.congratulations')}</Text>
 					<Text style={styles.modalText}>{
 						i18n.t('reviewsummary.modal.youhave') +
-						i18n.t(data.objecyBuy.date) +
+						(data?.objecyBuy?.date ? i18n.t(data.objecyBuy.date) : '') +
 						i18n.t('reviewsummary.modal.enjoy')
 					}</Text>
 					<TouchableOpacity

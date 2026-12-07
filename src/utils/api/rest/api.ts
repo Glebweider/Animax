@@ -16,33 +16,42 @@ export const apiRequest = async <T>(
 	options: IRequestOptions = {},
 ): Promise<T> => {
 	try {
-		const isMultipart = options.isMultipart;
+		const {
+			token: useToken,
+			isMultipart,
+			rawBody,
+			headers: customHeaders,
+			body: requestBody,
+			...fetchOptions
+		} = options;
 
-		const headers: HeadersInit = {
+		const headers: Record<string, string> = {
 			Accept: 'application/json',
 			'X-Device-Platform': Platform.OS,
 			'X-Request-Source': 'app',
 			'locale': i18n.locale,
-			...options.headers
+			...(!isMultipart ? { 'Content-Type': 'application/json' } : {}),
+			...(customHeaders as Record<string, string> | undefined),
 		};
 
-		if (!isMultipart)
-			headers['Content-Type'] = 'application/json';
-
-		if (options.token)
-			headers['Authorization'] = getTokenFromStorage();
+		if (useToken) {
+			const authToken = getTokenFromStorage();
+			if (authToken) {
+				headers['Authorization'] = authToken;
+			}
+		}
 
 		const body =
-			options.rawBody ??
-			(options.body
+			rawBody ??
+			(requestBody !== undefined
 				? isMultipart
-					? options.body // FormData
-					: JSON.stringify(options.body)
+					? requestBody // FormData
+					: JSON.stringify(requestBody)
 				: undefined);
 
 		const response = await fetch(
 			`${process.env.EXPO_PUBLIC_API_URL}/api${endpoint}`, {
-			...options,
+			...fetchOptions,
 			headers,
 			body
 		});

@@ -33,7 +33,7 @@ const AuthSignUpScreen = ({ navigation }: any) => {
 
 	const [textEmail, setTextEmail] = React.useState<string>(authState.email);
 	const [textPassword, setTextPassword] = React.useState<string>(authState.password);
-	const [isActiveButton, setActiveButton] = React.useState<boolean>(true);
+	const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
 	const { checkFieldAvailability } = useCheckFieldAvailability();
 
 	const formConfig = useMemo(() => ({
@@ -54,17 +54,23 @@ const AuthSignUpScreen = ({ navigation }: any) => {
 	}), [textEmail, textPassword]);
 
 	const { errors, activeButton } = useFormValidation(formConfig);
+	const isFormComplete = textEmail.trim().length > 0 && textPassword.length > 0;
 
 	const registration = async () => {
-		const checkEmail = await checkFieldAvailability("email", textEmail);
-		if (checkEmail) {
-			dispatch(setEmailAndPasswordUser({ email: textEmail, password: textPassword }));
+		if (isSubmitting || !isFormComplete || !activeButton) return;
+		setIsSubmitting(true);
 
-			navigation.navigate('AuthAccountSetupInterest');
-		} else {
-			setActiveButton(true);
+		try {
+			const checkEmail = await checkFieldAvailability("email", textEmail);
+			if (checkEmail) {
+				dispatch(setEmailAndPasswordUser({ email: textEmail, password: textPassword }));
+
+				navigation.navigate('AuthAccountSetupInterest');
+			}
+		} finally {
+			setIsSubmitting(false);
 		}
-	}
+	};
 
 	return (
 		<ScrollView contentContainerStyle={globalStyles.AuthScreen} showsVerticalScrollIndicator={false}>
@@ -86,7 +92,7 @@ const AuthSignUpScreen = ({ navigation }: any) => {
 
 				<ApplyButton
 					onPress={registration}
-					isActiveButton={isActiveButton && activeButton}
+					isActiveButton={!isFormComplete || !activeButton || isSubmitting}
 					style={{ marginTop: 30, marginBottom: 42 }}
 					text={'Sign up'} />
 

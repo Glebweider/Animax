@@ -13,9 +13,9 @@ import { formatAnimeTitle, i18n, isCisLocale } from '@Utils/localization';
 import { ITopHitsAnime } from '@Interfaces/TopHitsScreen.interface';
 
 
-const RecomendationAnimeCard: React.FC<{ navigation: any; item: ITopHitsAnime; }> = ({ navigation, item }) => {
+const RecomendationAnimeCard: React.FC<{ navigation: any; item: ITopHitsAnime; }> = React.memo(({ navigation, item }) => {
     return (
-        <View key={item.id} style={styles.container}>
+        <View style={styles.container}>
             <AnimeCard
                 style={{ marginHorizontal: 0 }}
                 navigation={navigation}
@@ -29,13 +29,13 @@ const RecomendationAnimeCard: React.FC<{ navigation: any; item: ITopHitsAnime; }
                         {formatAnimeTitle(item)}
                     </Text>
                     <Text style={styles.year}>
-                        {item.airedOn.year ? item.airedOn.year : '????'} | {i18n.t(item.status)}
+                        {item.airedOn?.year ? item.airedOn.year : '????'} | {i18n.t(item.status)}
                     </Text>
                     <Text
                         numberOfLines={3}
                         ellipsizeMode="tail"
                         style={styles.genres}>
-                        {i18n.t('genre')}: {item.genres.map(genre =>
+                        {i18n.t('genre')}: {(item.genres ?? []).map(genre =>
                             isCisLocale ? genre.russian : genre.name
                         ).join(', ')}
                     </Text>
@@ -46,7 +46,7 @@ const RecomendationAnimeCard: React.FC<{ navigation: any; item: ITopHitsAnime; }
             </View>
         </View>
     );
-};
+});
 
 const styles = StyleSheet.create({
     container: {

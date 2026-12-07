@@ -1,12 +1,13 @@
+import { useCallback } from "react";
 import { useAlert } from "@Components/alert/AlertContext";
 import { apiRequest } from "@Utils/api/rest/api";
 
 const useForgotPassword = () => {
 	const { showAlert } = useAlert();
 
-	const forgotPasswordUser = async (email: string) => {
+	const forgotPasswordUser = useCallback(async (email: string) => {
 		try {
-			return await apiRequest<{ expiresAt: string }>(
+			return await apiRequest<{ expiresAt: string | number }>(
 				`/auth/forgot-password`,
 				{
 					method: 'POST',
@@ -22,7 +23,7 @@ const useForgotPassword = () => {
 
 			return;
 		}
-	};
+	}, [showAlert]);
 
 	return { forgotPasswordUser };
 };

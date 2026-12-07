@@ -1,7 +1,7 @@
 import { RouteProp, useRoute } from '@react-navigation/native';
 import { useSelector } from 'react-redux';
-import { useEffect, useState } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, FlatList, TextInput } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, FlatList, TextInput, KeyboardAvoidingView, Platform } from 'react-native';
 
 // Styles
 import globalStyles from '@Styles/index';
@@ -11,9 +11,10 @@ import { IMessage, ITicket } from '@Interfaces/HelpCenterScreen.interface';
 
 // Components
 import BackButton from '@Components/buttons/Back';
+import { useAlert } from '@Components/alert/AlertContext';
 
 // Data
-import { COLOR_BACKGROUND_SECONDARY, COLOR_TEXT_PRIMARY, COLOR_TEXT_TERTIARY } from '@Data/constants';
+import { COLOR_BACKGROUND_SECONDARY, COLOR_TEXT_TERTIARY } from '@Data/constants';
 
 // Redux
 import { RootState } from '@Redux/store';
@@ -25,44 +26,49 @@ import { socket } from '@Utils/socket';
 
 type TicketDetailsRouteProp = RouteProp<{ TicketDetails: { ticket: ITicket } }, 'TicketDetails'>;
 
-const ReportScreen = ({ navigation }) => {
+const ReportScreen = ({ navigation }: any) => {
 	const route = useRoute<TicketDetailsRouteProp>();
-	const { ticket } = route.params;
+	const ticket = route.params?.ticket;
+	const { showAlert } = useAlert();
 
-	const [messages, setMessages] = useState<IMessage[]>(ticket.messages);
+	const [messages, setMessages] = useState<IMessage[]>(ticket?.messages ?? []);
 	const [newMessage, setNewMessage] = useState<string>('');
 
 	const userState = useSelector((state: RootState) => state.userReducer);
 
 	useEffect(() => {
+		if (!ticket?.id || !socket) return;
+
 		socket.emit('connectToTicket', ticket.id);
 
-		socket.on('exception', (error) => {
-			alert(error.message);
-		});
+		const handleException = (error: any) => {
+			showAlert(typeof error === 'string' ? error : (error?.message ?? 'Socket error'));
+		};
 
-		socket.on('newMessage', (data: IMessage) => {
+		const handleNewMessage = (data: IMessage) => {
 			setMessages((prevMessages) => [...prevMessages, data]);
-			if (data.senderId != userState.uuid) {
-				sendNotification(ticket.adminNickname, data.text);
+			if (data.senderId !== userState.uuid) {
+				sendNotification(ticket.adminNickname ?? 'Support', data.text);
 			}
-		});
+		};
+
+		socket.on('exception', handleException);
+		socket.on('newMessage', handleNewMessage);
 
 		return () => {
-			socket.off('exception');
-			socket.off('newMessage');
+			socket?.off('exception', handleException);
+			socket?.off('newMessage', handleNewMessage);
 		};
-	}, []);
+	}, [ticket?.id, ticket?.adminNickname, userState.uuid, showAlert]);
 
-	const sendMessage = () => {
-		if (newMessage.trim()) {
-			socket.emit('sendMessage', { message: newMessage, ticketId: ticket.id });
+	const sendMessage = useCallback(() => {
+		if (newMessage.trim() && ticket?.id) {
+			socket?.emit('sendMessage', { message: newMessage.trim(), ticketId: ticket.id });
 			setNewMessage('');
 		}
-	};
+	}, [newMessage, ticket?.id]);
 
-
-	const renderMessage = ({ item }: { item: IMessage }) => (
+	const renderMessage = useCallback(({ item }: { item: IMessage }) => (
 		<View
 			style={[
 				styles.messageContainer,
@@ -70,15 +76,17 @@ const ReportScreen = ({ navigation }) => {
 			]}>
 			<Text style={styles.messageText}>{item.text}</Text>
 		</View>
-	);
+	), [userState.uuid]);
 
 	return (
-		<View style={styles.container}>
-			<BackButton navigation={navigation} text={`Chat ${ticket.reason}`} />
+		<KeyboardAvoidingView
+			style={styles.container}
+			behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+			<BackButton navigation={navigation} text={`Chat ${ticket?.reason ?? ''}`} />
 			<FlatList
 				data={messages}
 				renderItem={renderMessage}
-				keyExtractor={(item, index) => index.toString()}
+				keyExtractor={(item, index) => String(item.id ?? index)}
 				contentContainerStyle={styles.messagesContainer}
 				style={{ width: '94%' }} />
 			<View style={styles.inputContainer}>
@@ -92,12 +100,11 @@ const ReportScreen = ({ navigation }) => {
 					<Text style={globalStyles.TextPrimary}>Send</Text>
 				</TouchableOpacity>
 			</View>
-		</View>
+		</KeyboardAvoidingView>
 	);
 };
 
 const styles = StyleSheet.create({
-	...globalStyles,
 	container: {
 		flex: 1,
 		alignItems: 'center'

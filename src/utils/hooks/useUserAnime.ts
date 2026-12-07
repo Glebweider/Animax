@@ -1,5 +1,5 @@
 import { useDispatch, useSelector } from "react-redux";
-import { useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 // Redux
 import { RootState } from "@Redux/store";
@@ -10,9 +10,10 @@ import useRemoveAnimeListUser from "@Rest/anime/removeAnimeListUser";
 import useAddAnimeList from "@Rest/anime/addAnimeListUser";
 
 
-export const useUserAnime = (animeId: string) => {
+export const useUserAnime = (animeId: string | number | undefined) => {
     const dispatch = useDispatch();
-    let aId = String(animeId);
+    const aId = animeId !== undefined && animeId !== null && animeId !== '' ? String(animeId) : '';
+    const pendingRef = useRef(false);
 
     const userAnimeList = useSelector((state: RootState) => state.userReducer.animelist);
 
@@ -25,24 +26,26 @@ export const useUserAnime = (animeId: string) => {
         return userAnimeList.some(id => id === aId);
     }, [userAnimeList, aId]);
 
-    const toggleAnimeList = async () => {
-        if (!aId) return;
+    const toggleAnimeList = useCallback(async () => {
+        if (!aId || pendingRef.current) return;
 
-        dispatch(isInMyList ? removeAnime(aId) : addAnime(aId));
+        pendingRef.current = true;
+        const wasInList = isInMyList;
+
+        dispatch(wasInList ? removeAnime(aId) : addAnime(aId));
 
         try {
-            const response = isInMyList ? await removeAnimeListUser(aId) : await addAnimeListUser(animeId);
+            const response = wasInList ? await removeAnimeListUser(aId) : await addAnimeListUser(aId);
 
-            if (!response)
-                rollback();
-        } catch (error) {
-            rollback();
+            if (!response) {
+                dispatch(wasInList ? addAnime(aId) : removeAnime(aId));
+            }
+        } catch {
+            dispatch(wasInList ? addAnime(aId) : removeAnime(aId));
+        } finally {
+            pendingRef.current = false;
         }
-    };
-
-    const rollback = () => {
-        dispatch(isInMyList ? addAnime(aId) : removeAnime(aId));
-    };
+    }, [aId, isInMyList, dispatch, removeAnimeListUser, addAnimeListUser]);
 
     return { isInMyList, toggleAnimeList };
 };

@@ -1,7 +1,7 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 
 interface Filter {
-	id: number;
+	id: string;
 	text: string;
 }
 
@@ -18,17 +18,15 @@ const sortSlice = createSlice({
 	initialState,
 	reducers: {
 		addFilter: (state, action: PayloadAction<Filter>) => {
-			const filterExists = state.filter.find(filter => filter.id === action.payload.id);
-			if (!filterExists) {
-				state.filter.push(action.payload);
+			const id = String(action.payload.id);
+			const index = state.filter.findIndex(filter => String(filter.id) === id);
+			if (index === -1) {
+				state.filter.push({ ...action.payload, id });
 			} else {
-				const index = state.filter.findIndex(filter => filter.id === action.payload.id);
-				if (index !== -1) {
-					state.filter.splice(index, 1);
-				}
+				state.filter.splice(index, 1);
 			}
 		},
-		reset: (state, action: PayloadAction<boolean>) => {
+		reset: (state) => {
 			state.filter = [];
 		},
 	},

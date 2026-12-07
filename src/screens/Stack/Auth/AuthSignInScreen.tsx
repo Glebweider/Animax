@@ -3,7 +3,8 @@ import globalStyles from '@Styles/index';
 import { StyleSheet, View, Image, Text, TouchableOpacity, ScrollView } from 'react-native';
 import { useDispatch } from 'react-redux';
 import { StatusBar } from 'expo-status-bar';
-import { registerForPushNotificationsAsync } from 'notification-config';
+import { CommonActions } from '@react-navigation/native';
+import { registerForPushNotificationsAsync } from '../../../../notification-config';
 
 // Components
 import BackButton from '@Components/buttons/Back';
@@ -38,7 +39,7 @@ const AuthSignInScreen = ({ navigation }) => {
 	const dispatch = useDispatch();
 	const [textEmail, setTextEmail] = React.useState<string>('');
 	const [textPassword, setTextPassword] = React.useState<string>('');
-	const [isActiveButton, setActiveButton] = React.useState<boolean>(true);
+	const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
 	const { authUserInToken } = useAuthUserInToken();
 	const { authSignIn } = useAuthSignIn();
 
@@ -60,29 +61,34 @@ const AuthSignInScreen = ({ navigation }) => {
 	}), [textEmail, textPassword]);
 
 	const { errors, activeButton } = useFormValidation(formConfig);
+	const isFormComplete = textEmail.trim().length > 0 && textPassword.length > 0;
 
 	const authorization = async () => {
-		setActiveButton(true);
+		if (isSubmitting || !isFormComplete || !activeButton) return;
+		setIsSubmitting(true);
 
-		const pushToken = await registerForPushNotificationsAsync();
-		const response = await authSignIn({
-			email: textEmail,
-			password: textPassword,
-			pushToken: pushToken
-		});
+		try {
+			const pushToken = await registerForPushNotificationsAsync();
+			const response = await authSignIn({
+				email: textEmail,
+				password: textPassword,
+				pushToken: pushToken
+			});
 
-		if (response) {
-			saveTokenToStorage(response);
+			if (response) {
+				saveTokenToStorage(response);
 
-			const user = await authUserInToken();
-			if (user) {
-				dispatch(setUser(user));
-				navigation.replace('HomeScreen');
+				const user = await authUserInToken();
+				if (user) {
+					dispatch(setUser(user));
+					navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'HomeScreen' }] }));
+					return;
+				}
 			}
+		} finally {
+			setIsSubmitting(false);
 		}
-
-		setActiveButton(false);
-	}
+	};
 
 	return (
 		<ScrollView contentContainerStyle={globalStyles.AuthScreen} showsVerticalScrollIndicator={false}>
@@ -105,7 +111,7 @@ const AuthSignInScreen = ({ navigation }) => {
 
 				<ApplyButton
 					onPress={authorization}
-					isActiveButton={isActiveButton && activeButton}
+					isActiveButton={!isFormComplete || !activeButton || isSubmitting}
 					style={{ marginTop: 30 }}
 					text={'Sign in'} />
 

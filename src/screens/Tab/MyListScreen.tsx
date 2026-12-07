@@ -1,6 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View, Image, Text, FlatList } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { useFocusEffect } from '@react-navigation/native';
 import { useApolloClient } from '@apollo/client';
 
 // Components
@@ -13,7 +14,7 @@ import globalStyles from '@Styles/index';
 // Data
 import {
     BACKGROUND_ERROR_404_MYLIST, COLOR_PRIMARY,
-    COLOR_TEXT_PRIMARY, ICON_APP, MYLIST_CHUNK_SIZE
+    ICON_APP, MYLIST_CHUNK_SIZE
 } from '@Data/constants';
 
 // Utils
@@ -52,50 +53,82 @@ const MyListScreen = ({ navigation }) => {
                 variables: {
                     ids: paginatedIds.join(","),
                     limit: Number(MYLIST_CHUNK_SIZE),
-                    page
+                    page: 1
                 },
             });
 
-            if (data?.animes?.length)
+            if (data?.animes?.length) {
                 setUserAnimeList(prev => pageToFetch === 1 ? data.animes : [...prev, ...data.animes]);
+            }
         },
         [client]
     );
 
     const fetchData = useCallback(async () => {
         setIsLoading(true);
+        try {
+            const ids = (await getAnimeListUser()) ?? [];
 
-        const ids = await getAnimeListUser();
+            setUserAnimeListId(ids);
+            setPage(1);
+            setUserAnimeList([]);
 
-        setUserAnimeListId(ids);
-        setPage(1);
-        setUserAnimeList([]);
+            if (ids.length > 0) {
+                await fetchAnimes(ids, 1);
+            }
+        } catch (err) {
+            console.warn('[MyListScreen] Failed to load list:', err);
+        } finally {
+            setIsLoading(false);
+        }
+    }, [fetchAnimes, getAnimeListUser]);
 
-        await fetchAnimes(ids, 1);
-        setIsLoading(false);
-    }, [fetchAnimes]);
-
-    const handleEndReached = async () => {
+    const handleEndReached = useCallback(async () => {
         if (isFetchingMore) return;
         if (userAnimeList.length >= userAnimeListId.length) return;
 
         setIsFetchingMore(true);
-        const newPage = page + 1;
-        setPage(newPage);
-        await fetchAnimes(userAnimeListId, newPage);
-        setIsFetchingMore(false);
-    };
+        try {
+            const newPage = page + 1;
+            setPage(newPage);
+            await fetchAnimes(userAnimeListId, newPage);
+        } catch (err) {
+            console.warn('[MyListScreen] Failed to load next page:', err);
+        } finally {
+            setIsFetchingMore(false);
+        }
+    }, [isFetchingMore, userAnimeList.length, userAnimeListId, page, fetchAnimes]);
 
-    useEffect(() => {
-        fetchData();
-    }, []);
+    useFocusEffect(
+        useCallback(() => {
+            fetchData();
+        }, [fetchData])
+    );
+
+    const renderItem = useCallback(({ item }: { item: IAnimeSmall }) => (
+        <AnimeCard
+            navigation={navigation}
+            item={item}
+            width={172}
+            height={232} />
+    ), [navigation]);
+
+    const listEmptyComponent = useMemo(() => (
+        <View style={styles.skeletonGrid}>
+            {Array.from({ length: MYLIST_CHUNK_SIZE }, (_, i) => (
+                <AnimeCardSkeleton key={i}
+                    width={172}
+                    height={232} />
+            ))}
+        </View>
+    ), []);
 
     return (
         <View style={globalStyles.FullScreen}>
             <StatusBar style='light' />
             <View style={styles.header}>
                 <View style={styles.headerLeft}>
-                    <Image source={ICON_APP} style={styles.HeaderScreenIcon} />
+                    <Image source={ICON_APP} style={globalStyles.HeaderScreenIcon} />
                     <Text style={styles.headerText}>{i18n.t('navigation.mylist')}</Text>
                 </View>
             </View>
@@ -106,22 +139,9 @@ const MyListScreen = ({ navigation }) => {
                     userAnimeListId?.length >= 1 ?
                         <FlatList
                             data={userAnimeList}
-                            keyExtractor={(item) => item.id}
-                            renderItem={({ item }) =>
-                                <AnimeCard navigation={navigation}
-                                    item={item}
-                                    width={172}
-                                    height={232} />
-                            }
-                            ListEmptyComponent={() =>
-                                <View style={styles.skeletonGrid}>
-                                    {Array.from({ length: MYLIST_CHUNK_SIZE }).map((_, i) => (
-                                        <AnimeCardSkeleton key={i}
-                                            width={172}
-                                            height={232} />
-                                    ))}
-                                </View>
-                            }
+                            keyExtractor={(item) => String(item.id)}
+                            renderItem={renderItem}
+                            ListEmptyComponent={listEmptyComponent}
                             showsVerticalScrollIndicator={false}
                             contentContainerStyle={styles.containerAnimeTop}
                             onEndReached={handleEndReached}
@@ -142,7 +162,6 @@ const MyListScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-	...globalStyles,
     skeletonGrid: {
         flexDirection: 'row',
         flexWrap: 'wrap',

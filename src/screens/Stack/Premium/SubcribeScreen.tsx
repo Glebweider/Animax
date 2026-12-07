@@ -116,7 +116,6 @@ const styles = StyleSheet.create({
     },
     cardsContainer: {
         width: '90%',
-        height: '70%'
     },
     cardPremium: {
         height: 294,

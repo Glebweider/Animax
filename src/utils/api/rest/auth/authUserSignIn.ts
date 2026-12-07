@@ -1,18 +1,17 @@
+import { useCallback } from "react";
 import { useAlert } from "@Components/alert/AlertContext";
 import { apiRequest } from "@Utils/api/rest/api";
-import { Platform } from "react-native";
-// import { getSystemVersion, getDeviceName, getUniqueId } from 'react-native-device-info';
 
 interface iAuthSignIn {
 	email: string;
 	password: string;
-	pushToken: string;
+	pushToken?: string;
 }
 
 const useAuthSignIn = () => {
 	const { showAlert } = useAlert();
 
-	const authSignIn = async ({ email, password, pushToken }: iAuthSignIn) => {
+	const authSignIn = useCallback(async ({ email, password, pushToken }: iAuthSignIn) => {
 		try {
 			return await apiRequest<string>(
 				`/auth/login`,
@@ -21,7 +20,7 @@ const useAuthSignIn = () => {
 					body: {
 						email,
 						password,
-						pushToken,
+						pushToken: pushToken ?? '',
 					}
 				},
 			);
@@ -32,7 +31,7 @@ const useAuthSignIn = () => {
 
 			return;
 		}
-	};
+	}, [showAlert]);
 
 	return { authSignIn };
 };

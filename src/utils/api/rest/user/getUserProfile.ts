@@ -1,10 +1,11 @@
+import { useCallback } from "react";
 import { useAlert } from "@Components/alert/AlertContext";
 import { apiRequest } from "@Utils/api/rest/api";
 
 const useGetUserProfile = () => {
 	const { showAlert } = useAlert();
 
-	const getUserProfile = async (id: string) => {
+	const getUserProfile = useCallback(async (id: string) => {
 		try {
 			return await apiRequest<any>(
 				`/user/${id}`,
@@ -20,7 +21,7 @@ const useGetUserProfile = () => {
 
 			return;
 		}
-	};
+	}, [showAlert]);
 
 	return { getUserProfile };
 };

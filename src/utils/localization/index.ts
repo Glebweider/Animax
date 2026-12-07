@@ -20,28 +20,37 @@ interface AnimeNames {
     english?: string;
 }
 
-export let i18n = new I18n(translations)
+export let i18n = new I18n(translations);
+i18n.defaultLocale = 'en';
+i18n.enableFallback = true;
 
-const setAppLanguage = async () => {
+export let isCisLocale = false;
+
+export const setAppLocale = (language: string) => {
+    i18n.locale = language;
+    isCisLocale = language === 'ru' || language === 'uk';
+};
+
+const initAppLanguage = () => {
     const language = getLocalizationFromStorage();
 
     if (language) {
-        i18n.locale = language;
+        setAppLocale(language);
     } else {
-        i18n.locale = Localization.getLocales()[0].languageCode ?? 'en';
-        saveLocalizationToStorage(i18n.locale)
+        const deviceLang = Localization.getLocales()[0]?.languageCode ?? 'en';
+        setAppLocale(deviceLang);
+        saveLocalizationToStorage(deviceLang);
     }
 };
-setAppLanguage();
+initAppLanguage();
 
 export const getLocaleData = (): LocaleData => {
-    const { languageCode, currencySymbol } = Localization.getLocales()[0]
+    const firstLocale = Localization.getLocales()[0];
     return {
-        languageCode, currencySymbol
-    }
-}
-
-export const isCisLocale = i18n.locale === 'ru' || i18n.locale === 'uk';
+        languageCode: firstLocale?.languageCode ?? 'en',
+        currencySymbol: firstLocale?.currencySymbol ?? '$',
+    };
+};
 
 export const formatAnimeTitle = (names: AnimeNames): string => {
     const mapper: Record<string, keyof AnimeNames> = {
@@ -53,5 +62,5 @@ export const formatAnimeTitle = (names: AnimeNames): string => {
 
     const targetKey = mapper[i18n.locale];
 
-    return names[targetKey] || names.name;
+    return (targetKey ? names[targetKey] : undefined) || names.name;
 };

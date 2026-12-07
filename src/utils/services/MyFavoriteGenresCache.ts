@@ -8,49 +8,59 @@ export interface ICachedMyFavoriteGenres {
     }[];
 }
 
-const CACHE_FILE_PATH = `${FileSystem.cacheDirectory}my_favorite_genres_cache.json`;
+const getCacheFilePath = (): string | null => {
+    if (!FileSystem.cacheDirectory) return null;
+    return `${FileSystem.cacheDirectory}my_favorite_genres_cache.json`;
+};
 
 export const CacheMyFavoriteGenresService = {
     saveList: async (list: ICachedMyFavoriteGenres[]): Promise<void> => {
         try {
+            const path = getCacheFilePath();
+            if (!path) return;
+
             const jsonString = JSON.stringify(list);
-            await FileSystem.writeAsStringAsync(CACHE_FILE_PATH, jsonString, {
+            await FileSystem.writeAsStringAsync(path, jsonString, {
                 encoding: FileSystem.EncodingType.UTF8,
             });
-            console.log(`[Cache] Успешно сохранено аниме в кэш: ${list.length} шт.`);
         } catch (error) {
-            console.error('[Cache] Не удалось записать файл кэша:', error);
+            console.error('[Cache] Failed to write cache file:', error);
         }
     },
 
     getList: async (): Promise<ICachedMyFavoriteGenres[] | null> => {
         try {
-            const fileInfo = await FileSystem.getInfoAsync(CACHE_FILE_PATH);
+            const path = getCacheFilePath();
+            if (!path) return null;
+
+            const fileInfo = await FileSystem.getInfoAsync(path);
 
             if (!fileInfo.exists) {
                 return null;
             }
 
-            const jsonString = await FileSystem.readAsStringAsync(CACHE_FILE_PATH, {
+            const jsonString = await FileSystem.readAsStringAsync(path, {
                 encoding: FileSystem.EncodingType.UTF8,
             });
 
             return JSON.parse(jsonString) as ICachedMyFavoriteGenres[];
         } catch (error) {
-            console.error('[Cache] Не удалось прочитать файл кэша:', error);
+            console.error('[Cache] Failed to read cache file:', error);
             return null;
         }
     },
 
     clear: async (): Promise<void> => {
         try {
-            const fileInfo = await FileSystem.getInfoAsync(CACHE_FILE_PATH);
+            const path = getCacheFilePath();
+            if (!path) return;
+
+            const fileInfo = await FileSystem.getInfoAsync(path);
             if (fileInfo.exists) {
-                await FileSystem.deleteAsync(CACHE_FILE_PATH);
-                console.log('[Cache] Файл кэша успешно удален');
+                await FileSystem.deleteAsync(path);
             }
         } catch (error) {
-            console.error('[Cache] Ошибка при удалении файла кэша:', error);
+            console.error('[Cache] Failed to delete cache file:', error);
         }
     }
 };

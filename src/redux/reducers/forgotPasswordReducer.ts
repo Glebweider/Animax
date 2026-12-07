@@ -28,11 +28,7 @@ const forgotPasswordSlice = createSlice({
 		setExpiresAt: (state, action: PayloadAction<number>) => {
 			state.expiresAt = action.payload;
 		},
-		clearState: (state) => {
-			state.type = 'EMAIL';
-			state.data = null;
-			state.expiresAt = 0;
-		},
+		clearState: () => initialState,
 	},
 });
 

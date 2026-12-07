@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import globalStyles from '@Styles/index';
 import { StyleSheet, View, Text } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
@@ -19,45 +19,51 @@ import { i18n } from '@Utils/localization';
 import useUpdateNotificationSettings from '@Rest/settings/updateNotificationSettings';
 
 
-const notificationFields: { key: keyof IUserNotificationSettings; label: string }[] = [
-    { key: 'generalNotification', label: i18n.t('notification.generalNotification') },
-    { key: 'appUpdates', label: i18n.t('notification.appUpdates') },
-    { key: 'newEpisodes', label: i18n.t('notification.newEpisodes') },
-    { key: 'newReleases', label: i18n.t('notification.newReleases') },
-    { key: 'subscription', label: i18n.t('notification.subscription') },
+const notificationFields: { key: keyof IUserNotificationSettings; labelKey: string }[] = [
+    { key: 'generalNotification', labelKey: 'notification.generalNotification' },
+    { key: 'appUpdates', labelKey: 'notification.appUpdates' },
+    { key: 'newEpisodes', labelKey: 'notification.newEpisodes' },
+    { key: 'newReleases', labelKey: 'notification.newReleases' },
+    { key: 'subscription', labelKey: 'notification.subscription' },
 ];
 
-const NotificationScreen = ({ navigation }) => {
+const NotificationScreen = ({ navigation }: any) => {
     const dispatch = useDispatch();
     const userState = useSelector((state: RootState) => state.userReducer);
     const [notificationSettings, setNotificationSettings] = useState<IUserNotificationSettings>(userState.notificationSettings);
-    const [isActiveButton, setActiveButton] = useState<boolean>(false);
+    const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
     const { updateNotificationSettings } = useUpdateNotificationSettings();
 
-    useEffect(() => {
-        setActiveButton(JSON.stringify(userState.notificationSettings) !== JSON.stringify(notificationSettings));
-    }, [notificationSettings, userState.notificationSettings]);
+    const hasChanges = notificationFields.some(
+        ({ key }) => notificationSettings[key] !== userState.notificationSettings[key]
+    );
 
     const handleToggle = useCallback((key: keyof IUserNotificationSettings, value: boolean) => {
         setNotificationSettings(prev => ({ ...prev, [key]: value }));
     }, []);
 
     const update = useCallback(async () => {
-        const data = await updateNotificationSettings(notificationSettings);
-        if (data) {
-            setActiveButton(false);
-            dispatch(setAlertSettings(notificationSettings));
+        if (isSubmitting || !hasChanges) return;
+        setIsSubmitting(true);
+
+        try {
+            const data = await updateNotificationSettings(notificationSettings);
+            if (data) {
+                dispatch(setAlertSettings(notificationSettings));
+            }
+        } finally {
+            setIsSubmitting(false);
         }
-    }, [notificationSettings, dispatch, navigation]);
+    }, [isSubmitting, hasChanges, notificationSettings, dispatch, updateNotificationSettings]);
 
     return (
         <View style={styles.container}>
             <View>
                 <BackButton navigation={navigation} text={i18n.t('profile.notification')} />
-                {notificationFields.map(({ key, label }) => (
+                {notificationFields.map(({ key, labelKey }) => (
                     <View key={key} style={styles.containerSetting}>
-                        <Text style={styles.textSetting}>{label}</Text>
+                        <Text style={styles.textSetting}>{i18n.t(labelKey)}</Text>
                         <ToggleSwitch
                             isOn={notificationSettings[key]}
                             onToggle={(value: boolean) => handleToggle(key, value)} />
@@ -65,10 +71,10 @@ const NotificationScreen = ({ navigation }) => {
                 ))}
             </View>
 
-            {isActiveButton && (
+            {hasChanges && (
                 <ApplyButton
                     onPress={update}
-                    isActiveButton={false}
+                    isActiveButton={isSubmitting}
                     style={styles.applyButton}
                     text={i18n.t('update')} />
             )}

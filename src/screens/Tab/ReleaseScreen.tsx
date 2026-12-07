@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, Image, Text, TouchableOpacity } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
 import { useIsFocused } from '@react-navigation/native';
@@ -15,7 +15,7 @@ import globalStyles from '@Styles/index';
 // Data
 import {
     BACKGROUND_ERROR_404_RELEASE, COLOR_PRIMARY,
-    COLOR_TEXT_PRIMARY, ICON_APP
+    DEFAULT_POSTER, ICON_APP
 } from '@Data/constants';
 
 // GraphQl
@@ -45,60 +45,7 @@ const ReleaseScreen = ({ navigation }) => {
 
     const { getCalendarAnime } = useGetCalendarAnime();
 
-    useEffect(() => {
-        const fetchData = async () => {
-            const Animes = await getCalendarAnime();
-            setAnimes(Animes);
-
-            const today = new Date();
-            setSelectedDate({
-                dayOfMonth: today.getDate().toString(),
-                dayOfWeek: new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(today),
-                dayOfDate: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-            });
-
-            setIsLoading(false);
-        };
-
-        if (isFocused) {
-            setIsLoading(true)
-            fetchData();
-        }
-    }, [isFocused]);
-
-    useEffect(() => {
-        const GetAnime = async () => {
-            if (selectedDate && Animes) {
-                const animeForDate = Animes.filter((anime) => {
-                    if (Number(anime.anime.score) >= 7)
-                        return anime.next_episode_at.split('T')[0] == selectedDate.dayOfDate;
-                });
-
-                const idsNotHavePoster: string[] = [];
-                for (const item of animeForDate) {
-                    const image = item.anime.image?.original;
-
-                    if (!image || image.includes('missing'))
-                        idsNotHavePoster.push(item.anime.id.toString());
-                }
-
-                if (idsNotHavePoster.length > 0) {
-                    const newPosters = await fetchPosters(idsNotHavePoster);
-
-                    for (const item of newPosters) {
-                        const anime = animeForDate.find(anime => anime.anime.id == item.id);
-                        anime.anime.image.original = item.poster.originalUrl;
-                    }
-                }
-
-                setSelectedAnimes(animeForDate);
-            }
-        };
-
-        GetAnime();
-    }, [selectedDate, Animes]);
-
-    const fetchPosters = async (Ids: string[]) => {
+    const fetchPosters = useCallback(async (Ids: string[]) => {
         const { data } = await client.query({
             query: GET_ANIMEPOSTER,
             variables: {
@@ -106,27 +53,167 @@ const ReleaseScreen = ({ navigation }) => {
             },
         });
 
-        return data.animes;
-    };
+        return data?.animes ?? [];
+    }, [client]);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const fetchData = async () => {
+            try {
+                const calendarAnimes = await getCalendarAnime();
+                if (cancelled) return;
+
+                setAnimes(Array.isArray(calendarAnimes) ? calendarAnimes : []);
+
+                const today = new Date();
+                setSelectedDate((prev) => prev.dayOfDate ? prev : {
+                    dayOfMonth: today.getDate().toString(),
+                    dayOfWeek: new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(today),
+                    dayOfDate: `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+                });
+            } catch (err) {
+                console.warn('[ReleaseScreen] Failed to load calendar:', err);
+            } finally {
+                if (!cancelled) setIsLoading(false);
+            }
+        };
+
+        if (isFocused) {
+            setIsLoading(true);
+            fetchData();
+        }
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isFocused, getCalendarAnime]);
+
+    useEffect(() => {
+        let cancelled = false;
+
+        const getAnime = async () => {
+            if (!selectedDate?.dayOfDate || !Array.isArray(Animes)) return;
+
+            const animeForDate = Animes.filter((anime) => {
+                if (Number(anime?.anime?.score) >= 7 && anime?.next_episode_at) {
+                    return anime.next_episode_at.split('T')[0] === selectedDate.dayOfDate;
+                }
+                return false;
+            });
+
+            const idsNotHavePoster: string[] = [];
+            for (const item of animeForDate) {
+                const image = item.anime?.image?.original;
+                if (!image || image.includes('missing')) {
+                    idsNotHavePoster.push(String(item.anime.id));
+                }
+            }
+
+            let updatedList = animeForDate;
+
+            if (idsNotHavePoster.length > 0) {
+                try {
+                    const newPosters = await fetchPosters(idsNotHavePoster);
+                    if (cancelled) return;
+
+                    const posterMap = new Map<string, string>(
+                        newPosters
+                            .filter((p: any) => p?.poster?.originalUrl)
+                            .map((p: any) => [String(p.id), p.poster.originalUrl])
+                    );
+
+                    updatedList = animeForDate.map((entry) => {
+                        const newUrl = posterMap.get(String(entry.anime.id));
+                        if (!newUrl) return entry;
+                        return {
+                            ...entry,
+                            anime: {
+                                ...entry.anime,
+                                image: {
+                                    ...entry.anime.image,
+                                    original: newUrl,
+                                },
+                            },
+                        };
+                    });
+                } catch (err) {
+                    console.warn('[ReleaseScreen] Failed to fetch posters:', err);
+                }
+            }
+
+            if (!cancelled) {
+                setSelectedAnimes(updatedList);
+            }
+        };
+
+        getAnime();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [selectedDate, Animes, fetchPosters]);
+
+    const renderDateItem = useCallback(({ item }: { item: IDate }) => (
+        <ReleaseAnimeCard
+            isSelected={selectedDate.dayOfDate === item.dayOfDate}
+            onPress={setSelectedDate}
+            item={item} />
+    ), [selectedDate.dayOfDate]);
+
+    const renderAnimeItem = useCallback(({ item }: { item: IReleaseAnime }) => {
+        const rawImage = item.anime?.image?.original;
+        const imageSource = rawImage
+            ? {
+                uri: rawImage.startsWith('http')
+                    ? rawImage
+                    : `${process.env.EXPO_PUBLIC_SHIKIMORI_API_URL}${rawImage}`
+            }
+            : DEFAULT_POSTER;
+
+        return (
+            <View style={{ marginTop: 15 }}>
+                <View style={globalStyles.RowCenter}>
+                    <View style={styles.animeCardTimeLine} />
+                    <Text style={styles.animeCardTimeText}>{Formatter.time(item.next_episode_at)}</Text>
+                </View>
+                <View style={styles.animeCardContainer}>
+                    <TouchableOpacity
+                        onPress={() => navigation.navigate('AnimeScreen', { animeId: item.anime.id })}
+                        style={styles.animeCardImage}>
+                        <Image
+                            source={imageSource}
+                            style={styles.animeCardImage} />
+                    </TouchableOpacity>
+                    <View style={styles.animeCardData}>
+                        <Text numberOfLines={1} ellipsizeMode="tail" style={styles.animeCardTitle}>
+                            {isCisLocale ? item.anime.russian : item.anime.name}
+                        </Text>
+                        <Text numberOfLines={1} ellipsizeMode="tail" style={styles.animeCardEpisode}>
+                            {i18n.t('release.episodes')} {item.next_episode}/{item.anime.episodes ? item.anime.episodes : '?'}
+                        </Text>
+                        <View style={{ marginTop: 10 }}>
+                            <MyAnimeListButton animeId={item.anime.id} />
+                        </View>
+                    </View>
+                </View>
+            </View>
+        );
+    }, [navigation]);
 
     return (
         <View style={globalStyles.FullScreen}>
             <View style={styles.headerContainer}>
                 <View style={styles.header}>
-                    <Image source={ICON_APP} style={styles.HeaderScreenIcon} />
+                    <Image source={ICON_APP} style={globalStyles.HeaderScreenIcon} />
                     <Text style={styles.headerText}>{i18n.t('navigation.release')}</Text>
                 </View>
                 <FlatList
                     data={dateArray}
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    keyExtractor={(item) => item.dayOfMonth.toString()}
-                    renderItem={({ item }) => (
-                        <ReleaseAnimeCard
-                            isSelected={selectedDate.dayOfMonth == item.dayOfMonth}
-                            onPress={setSelectedDate}
-                            item={item} />
-                    )} />
+                    keyExtractor={(item) => item.dayOfDate}
+                    renderItem={renderDateItem} />
             </View>
             <View style={{ width: '90%', height: '75%', justifyContent: 'center', alignItems: 'center' }}>
                 {isLoading ? (
@@ -134,39 +221,8 @@ const ReleaseScreen = ({ navigation }) => {
                 ) :
                     <FlatList
                         data={selectedAnimes}
-                        keyExtractor={(item) => item.anime.id.toString()}
-                        renderItem={({ item }) => (
-                            <View style={{ marginTop: 15 }}>
-                                <View style={globalStyles.RowCenter}>
-                                    <View style={styles.animeCardTimeLine} />
-                                    <Text style={styles.animeCardTimeText}>{Formatter.time(item.next_episode_at)}</Text>
-                                </View>
-                                <View style={styles.animeCardContainer}>
-                                    <TouchableOpacity
-                                        onPress={() => navigation.navigate('AnimeScreen', { animeId: item.anime.id })}
-                                        style={styles.animeCardImage}>
-                                        <Image
-                                            source={{
-                                                uri: item.anime.image.original.includes('https://') ?
-                                                    item.anime.image.original :
-                                                    `${process.env.EXPO_PUBLIC_SHIKIMORI_API_URL}${item.anime.image.original}`
-                                            }}
-                                            style={styles.animeCardImage} />
-                                    </TouchableOpacity>
-                                    <View style={styles.animeCardData}>
-                                        <Text numberOfLines={1} ellipsizeMode="tail" style={styles.animeCardTitle}>
-                                            {isCisLocale ? item.anime.russian : item.anime.name}
-                                        </Text>
-                                        <Text numberOfLines={1} ellipsizeMode="tail" style={styles.animeCardEpisode}>
-                                            {i18n.t('release.episodes')} {item.next_episode}/{item.anime.episodes ? item.anime.episodes : '?'}
-                                        </Text>
-                                        <View style={{ marginTop: 10 }}>
-                                            <MyAnimeListButton animeId={item.anime.id} />
-                                        </View>
-                                    </View>
-                                </View>
-                            </View>
-                        )}
+                        keyExtractor={(item) => String(item.anime.id)}
+                        renderItem={renderAnimeItem}
                         ListEmptyComponent={
                             <View style={{ width: '100%', height: '100%', alignItems: 'center' }}>
                                 <Image style={{ marginTop: 80 }} source={BACKGROUND_ERROR_404_RELEASE} />
@@ -185,7 +241,6 @@ const ReleaseScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-	...globalStyles,
     animeCardTimeLine: {
         backgroundColor: COLOR_PRIMARY,
         width: 16,

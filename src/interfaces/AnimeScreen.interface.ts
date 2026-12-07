@@ -11,12 +11,10 @@ export interface IAnime {
     createdAt: string;
     description: string;
     genres: IGenre[];
-    scoresStats: [
-        {
-            count: number;
-            score: number;
-        }
-    ];
+    scoresStats: {
+        count: number;
+        score: number;
+    }[];
 }
 export enum EStatus {
     ANONS = 'anons',

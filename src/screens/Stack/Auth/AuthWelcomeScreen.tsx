@@ -17,7 +17,7 @@ const AuthWelcomeScreen = ({ navigation }) => {
             <StatusBar style='light' />
             <Image source={BACKGROUND_WELCOME} style={styles.backgroundImage} />
             <LinearGradient
-                colors={['rgba(24, 26, 32, 0)', 'rgba(24, 26, 32, 100)']}
+                colors={['rgba(24, 26, 32, 0)', 'rgba(24, 26, 32, 1)']}
                 start={{ x: 0, y: 0, }}
                 end={{ x: 0, y: 1 }}
                 style={styles.backgroundShadow}>

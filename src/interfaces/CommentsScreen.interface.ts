@@ -3,14 +3,14 @@ export interface IComment {
     userId: string;
     username: string;
     avatar: string;
-    premium: string;
+    premium: boolean | string;
     text: string;
-    createdAt: Date;
+    createdAt: Date | string;
     likes: number;
     likedByUserIds: string[];
-    parentCommentId: string;
+    parentCommentId: string | null;
     repliesCount: number;
-    replies: IComment[];
+    replies?: IComment[];
 }
 
 export interface IReplyingUser {

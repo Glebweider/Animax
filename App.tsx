@@ -1,7 +1,8 @@
+import { useEffect } from 'react';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { ApolloClient, ApolloLink, ApolloProvider, HttpLink, InMemoryCache, Observable } from '@apollo/client';
 import * as NavigationBar from 'expo-navigation-bar';
-import { StatusBar } from 'react-native';
+import { Platform, StatusBar } from 'react-native';
 import { Provider } from 'react-redux';
 
 // Utils
@@ -28,40 +29,53 @@ const AppTheme = {
 	},
 };
 
+const MAX_429_RETRIES = 3;
 let isThrottled = false;
 let requestQueue: Array<() => void> = [];
 
 const throttlingLink = new ApolloLink((operation, forward) => {
 	return new Observable((observer) => {
-		let subscription: any = null;
+		let subscription: { unsubscribe: () => void } | null = null;
+		let isUnsubscribed = false;
+		let retryCount = 0;
 
 		const executeRequest = () => {
+			if (isUnsubscribed) return;
+			let retried = false;
+
 			subscription = forward(operation).subscribe({
 				next: (result) => {
-					if (result.errors?.some(err => err.message?.includes('429'))) {
+					if (result.errors?.some(err => err.message?.includes('429')) && retryCount < MAX_429_RETRIES) {
+						retried = true;
+						retryCount += 1;
 						handle429();
 					} else {
 						observer.next(result);
 					}
 				},
 				error: (error) => {
-					if (error.statusCode === 429 || error.message?.includes('429')) {
+					if ((error?.statusCode === 429 || error?.message?.includes('429')) && retryCount < MAX_429_RETRIES) {
+						retried = true;
+						retryCount += 1;
 						handle429();
 					} else {
 						observer.error(error);
 					}
 				},
-				complete: () => observer.complete(),
+				complete: () => {
+					if (!retried) {
+						observer.complete();
+					}
+				},
 			});
 		};
 
 		const handle429 = () => {
+			if (isUnsubscribed) return;
 			if (!isThrottled) {
 				isThrottled = true;
-				console.warn(`[Apollo] Получен код 429. Замораживаем сеть на 1.5 секунды...`);
 				setTimeout(() => {
 					isThrottled = false;
-					console.log(`[Apollo] Разморозка. Повторяем накопленные запросы: ${requestQueue.length}`);
 
 					const queueToExecute = [...requestQueue];
 					requestQueue = [];
@@ -74,13 +88,13 @@ const throttlingLink = new ApolloLink((operation, forward) => {
 		};
 
 		if (isThrottled) {
-			console.log(`[Apollo-Queue] Сеть спит. Запрос "${operation.operationName}" отложен в очередь.`);
 			requestQueue.push(executeRequest);
 		} else {
 			executeRequest();
 		}
 
 		return () => {
+			isUnsubscribed = true;
 			if (subscription) subscription.unsubscribe();
 		};
 	});
@@ -89,7 +103,7 @@ const throttlingLink = new ApolloLink((operation, forward) => {
 export const nsfwLink = new ApolloLink((operation, forward) => {
 	operation.variables = {
 		...operation.variables,
-		censored: getSettingsNSFWFromStorage(),
+		censored: getSettingsNSFWFromStorage() ?? false,
 	};
 
 	return forward(operation);
@@ -113,14 +127,27 @@ const client = new ApolloClient({
 	}),
 });
 
-NavigationBar.setVisibilityAsync('hidden');
-
 const App = () => {
-	NavigationBar.addVisibilityListener(() => {
-		setTimeout(() => {
-			NavigationBar.setVisibilityAsync('hidden')
-		}, 2000);
-	});
+	useEffect(() => {
+		if (Platform.OS !== 'android') return;
+
+		NavigationBar.setVisibilityAsync('hidden').catch(() => {});
+
+		let hideTimer: ReturnType<typeof setTimeout> | null = null;
+		const subscription = NavigationBar.addVisibilityListener(({ visibility }) => {
+			if (visibility === 'visible') {
+				if (hideTimer) clearTimeout(hideTimer);
+				hideTimer = setTimeout(() => {
+					NavigationBar.setVisibilityAsync('hidden').catch(() => {});
+				}, 2000);
+			}
+		});
+
+		return () => {
+			if (hideTimer) clearTimeout(hideTimer);
+			subscription.remove();
+		};
+	}, []);
 
 	return (
 		<ApolloProvider client={client}>

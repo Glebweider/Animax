@@ -1,3 +1,5 @@
+import { Alert } from 'react-native';
+
 export const googleAuth = async () => {
-	alert('Sign in with Google is currently unavailable');
+	Alert.alert('Unavailable', 'Sign in with Google is currently unavailable');
 };

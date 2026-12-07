@@ -34,15 +34,18 @@ const PreloaderScreen = ({ navigation }: any) => {
 
             if (error) {
                 showAlert(`Ошибка при загрузке шрифта: ${error.message}`);
-                return;
             }
 
             if (!__DEV__ && Constants.executionEnvironment === 'standalone') {
-                const update = await Updates.checkForUpdateAsync();
-                if (update.isAvailable) {
-                    await Updates.fetchUpdateAsync();
-                    await Updates.reloadAsync();
-                    return;
+                try {
+                    const update = await Updates.checkForUpdateAsync();
+                    if (update.isAvailable) {
+                        await Updates.fetchUpdateAsync();
+                        await Updates.reloadAsync();
+                        return;
+                    }
+                } catch (updateErr) {
+                    console.warn('[Preloader] OTA update check failed:', updateErr);
                 }
             }
 
@@ -58,10 +61,11 @@ const PreloaderScreen = ({ navigation }: any) => {
             } else {
                 navigation.reset({ index: 0, routes: [{ name: 'AuthWelcome' }] });
             }
-        } catch (error) {
-            showAlert(`Ошибка: ${error.message}`);
+        } catch (err: unknown) {
+            showAlert(`Ошибка: ${err instanceof Error ? err.message : 'Unknown error'}`);
+            navigation.reset({ index: 0, routes: [{ name: 'AuthWelcome' }] });
         }
-    }, [dispatch, navigation, loaded, error]);
+    }, [dispatch, navigation, loaded, error, showAlert, authUserInToken]);
 
     useEffect(() => {
         bootStart();

@@ -6,22 +6,28 @@ let isConnection: boolean = false;
 let connectionAttempts: number = 0;
 const MAX_ATTEMPTS = 10;
 
-const connectSocket = async () => {
-    let token = getTokenFromStorage();
+const disconnectSocket = () => {
+    if (socket) {
+        socket.removeAllListeners();
+        socket.disconnect();
+        socket = null;
+    }
+    isConnection = false;
+    connectionAttempts = 0;
+};
+
+const connectSocket = () => {
+    const token = getTokenFromStorage();
+    if (!token || socket) return;
+
     isConnection = false;
     connectionAttempts = 0;
 
-    while (!token) {
-        console.log('Токен не найден, повторная попытка через 5 секунд...');
-        await new Promise(resolve => setTimeout(resolve, 5000));
-        token = getTokenFromStorage();
-    }
-
-    console.log('Токен получен, подключаем сокет...');
-    socket = io(process.env.EXPO_PUBLIC_API_URL, {
+    socket = io(process.env.EXPO_PUBLIC_API_URL ?? '', {
         reconnection: true,
         reconnectionAttempts: MAX_ATTEMPTS,
         reconnectionDelay: 1500,
+        auth: { token },
         extraHeaders: {
             Authorization: token,
         },
@@ -29,27 +35,19 @@ const connectSocket = async () => {
 
     socket.on('connect', () => {
         isConnection = true;
-        console.log('Socket подключен');
+        connectionAttempts = 0;
     });
 
     socket.on('disconnect', () => {
         isConnection = false;
-        connectionAttempts++;
-        if (connectionAttempts >= MAX_ATTEMPTS) {
-            socket?.disconnect();
-            socket = null;
-        }
     });
 
     socket.on('connect_error', () => {
-        connectionAttempts++;
+        connectionAttempts += 1;
         if (connectionAttempts >= MAX_ATTEMPTS) {
-            socket?.disconnect();
-            socket = null;
+            disconnectSocket();
         }
     });
 };
 
-//connectSocket();
-
-export { socket, isConnection };
+export { socket, isConnection, connectSocket, disconnectSocket };

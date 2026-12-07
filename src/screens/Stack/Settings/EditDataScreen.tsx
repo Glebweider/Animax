@@ -14,7 +14,7 @@ import ApplyButton from '@Components/buttons/Apply';
 // Data
 import {
 	COLOR_BACKGROUND_PRIMARY, COLOR_PRIMARY,
-	COLOR_TEXT_PRIMARY, COLOR_TEXT_TERTIARY, USER_DESCRIPTION_MAX_LENGTH,
+	COLOR_TEXT_PRIMARY, COLOR_TEXT_TERTIARY, DEFAULT_AVATAR, USER_DESCRIPTION_MAX_LENGTH,
 	USER_FULLNAME_MAX_LENGTH, USER_FULLNAME_MIN_LENGTH,
 	USER_NICKNAME_MAX_LENGTH, USER_NICKNAME_MIN_LENGTH
 } from '@Data/constants';
@@ -45,22 +45,28 @@ const EditDataScreen = ({ navigation }) => {
 	const { showAlert } = useAlert();
 
 	const [isSubmitting, setIsSubmitting] = React.useState(false);
-	const [form, setForm] = React.useState({
-		fullName: userState.profile.fullname,
-		nickname: userState.profile.nickname,
-		phoneNumber: userState.preferences.phonenumber,
-		description: userState.description,
+	const [form, setForm] = React.useState<{
+		fullName: string;
+		nickname: string;
+		phoneNumber: string;
+		description: string;
+		avatar: string | null;
+	}>({
+		fullName: userState.profile.fullname ?? '',
+		nickname: userState.profile.nickname ?? '',
+		phoneNumber: userState.preferences.phonenumber ?? '',
+		description: userState.description ?? '',
 		avatar: null,
 	});
 
-	const handleChange = (key: string, value: string) => {
+	const handleChange = (key: keyof typeof form, value: string) => {
 		setForm((prev) => ({ ...prev, [key]: value }));
 	};
 
 	const formConfig = useMemo(() => ({
 		fullName: {
 			value: form.fullName,
-			initialValue: userState.profile.fullname,
+			initialValue: userState.profile.fullname ?? '',
 			rules: [
 				(v: string) => (v.length < USER_FULLNAME_MIN_LENGTH || v.length > USER_FULLNAME_MAX_LENGTH)
 					? `Имя должно содержать от ${USER_FULLNAME_MIN_LENGTH} до ${USER_FULLNAME_MAX_LENGTH} символов`
@@ -69,7 +75,7 @@ const EditDataScreen = ({ navigation }) => {
 		},
 		nickname: {
 			value: form.nickname,
-			initialValue: userState.profile.nickname,
+			initialValue: userState.profile.nickname ?? '',
 			rules: [
 				(v: string) => (v.length < USER_NICKNAME_MIN_LENGTH || v.length > USER_NICKNAME_MAX_LENGTH)
 					? `Никнейм должен содержать от ${USER_NICKNAME_MIN_LENGTH} до ${USER_NICKNAME_MAX_LENGTH} символов`
@@ -78,12 +84,12 @@ const EditDataScreen = ({ navigation }) => {
 		},
 		phoneNumber: {
 			value: form.phoneNumber,
-			initialValue: userState.preferences.phonenumber,
+			initialValue: userState.preferences.phonenumber ?? '',
 			rules: [(v: string) => !isPhoneNumber(v) ? 'Введите действительный номер телефона' : null]
 		},
 		description: {
 			value: form.description,
-			initialValue: userState.description,
+			initialValue: userState.description ?? '',
 			rules: [
 				(v: string) => v.length > USER_DESCRIPTION_MAX_LENGTH
 					? `Описание не может содержать более ${USER_DESCRIPTION_MAX_LENGTH} символов`
@@ -92,7 +98,9 @@ const EditDataScreen = ({ navigation }) => {
 		}
 	}), [form, userState]);
 
-	let { errors, activeButton } = useFormValidation(formConfig);
+	const { errors, activeButton } = useFormValidation(formConfig);
+	const allFieldsValid = Object.values(errors).every((err) => !err);
+	const canSubmit = (activeButton || (Boolean(form.avatar) && allFieldsValid)) && !isSubmitting;
 
 	const pickImage = async () => {
 		let result = await ImagePicker.launchImageLibraryAsync({
@@ -141,14 +149,18 @@ const EditDataScreen = ({ navigation }) => {
 				<BackButton navigation={navigation} text={i18n.t('profile.edit')} />
 				<View style={styles.avatarContainer}>
 					<TouchableOpacity onPress={pickImage} style={styles.containerImageAvatar}>
-						<Image source={{ uri: form.avatar || userState.profile.avatar }} style={styles.imageAvatar} />
+						<Image
+							source={(form.avatar || userState.profile.avatar)
+								? { uri: form.avatar || userState.profile.avatar }
+								: DEFAULT_AVATAR}
+							style={styles.imageAvatar} />
 					</TouchableOpacity>
 					<View style={styles.pencilContainer}>
 						<PencilIcon Color={COLOR_BACKGROUND_PRIMARY} Width={20} Height={20} />
 					</View>
 				</View>
 				<View style={styles.inputsContainer}>
-					{['fullName', 'nickname', 'phoneNumber', 'description'].map(field => (
+					{(['fullName', 'nickname', 'phoneNumber', 'description'] as const).map(field => (
 						<View key={field} >
 							<View style={styles.inputSection}>
 								<TextInput
@@ -165,7 +177,7 @@ const EditDataScreen = ({ navigation }) => {
 			</View>
 			<ApplyButton
 				onPress={update}
-				isActiveButton={!activeButton && !isSubmitting}
+				isActiveButton={!canSubmit}
 				style={styles.applyButton}
 				text={i18n.t('update')} />
 			{isSubmitting && (
@@ -181,7 +193,6 @@ const EditDataScreen = ({ navigation }) => {
 }
 
 const styles = StyleSheet.create({
-	...globalStyles,
 	loadingOverlay: {
 		...StyleSheet.absoluteFill,
 		backgroundColor: 'rgba(0, 0, 0, 0.5)',

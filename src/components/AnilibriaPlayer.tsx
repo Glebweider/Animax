@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import globalStyles from '@Styles/index';
-import { StyleSheet, TouchableOpacity, View, Dimensions, StatusBar, Text, BackHandler } from 'react-native';
+import { StyleSheet, TouchableOpacity, View, Dimensions, StatusBar, Text, BackHandler, Platform } from 'react-native';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import Slider from '@react-native-community/slider';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -60,7 +60,7 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 	selectedEpisodeId
 }) => {
 	const [qualityEpisode, setQualityEpisode] = useState<'hls_480' | 'hls_720' | 'hls_1080'>('hls_480');
-	const [save, setSave] = useState<IAnimeProgress>(null);
+	const [save, setSave] = useState<IAnimeProgress | null>(null);
 
 	const [isOpenModalQuality, setIsOpenModalQuality] = useState<boolean>(false);
 	const [controlsVisible, setControlsVisible] = useState<boolean>(true);
@@ -70,21 +70,32 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 	const [screenWidth, setScreenWidth] = useState<number>(Dimensions.get('window').width);
 	const [screenHeight, setScreenHeight] = useState<number>(Dimensions.get('window').height);
 	const [position, setPosition] = useState<number>(0);
-	const [volume, setVolume] = useState<number>(getAnimeVolumeToStorage() || 100);
+	const [volume, setVolume] = useState<number>(() => getAnimeVolumeToStorage() ?? 100);
 
 	const positionRef = useRef<number>(0);
+	const prevVolumeRef = useRef<number>(volume > 0 ? volume : 100);
+	const animeIdRef = useRef<string>(animeId);
+	const episodeOrdinalRef = useRef<number>(episode?.ordinal ?? 1);
+	const isFullScreenRef = useRef<boolean>(false);
+	const lastEpisodeIdRef = useRef<number | undefined>(episode?.ordinal);
+	const pendingResumeTimeRef = useRef<number | null>(null);
+
 	const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 	const volumeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-	const intervalSaveRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const intervalSaveRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-	const player = useVideoPlayer(episode?.[qualityEpisode] ?? '', player => {
-		player.volume = volume / 100;
-		player.loop = false;
-		player.timeUpdateEventInterval = 0.1;
+	animeIdRef.current = animeId;
+	episodeOrdinalRef.current = episode?.ordinal ?? 1;
+	isFullScreenRef.current = isFullScreen;
+
+	const player = useVideoPlayer(null, p => {
+		p.volume = volume / 100;
+		p.loop = false;
+		p.timeUpdateEventInterval = 0.25;
 	});
 
 	const sourceLoad = useEvent(player, 'sourceLoad', { videoSource: '', duration: 0, availableVideoTracks: [], availableSubtitleTracks: [], availableAudioTracks: [] });
-	const duration = sourceLoad.duration * 1000;
+	const duration = (sourceLoad.duration || 0) * 1000;
 
 	useEventListener(player, 'timeUpdate', (event) => {
 		if (player.playing) {
@@ -102,32 +113,87 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 		setSave(getAnimeProgressById(animeId));
 	}, [animeId]);
 
+	const setSaveTime = useCallback((value: number) => {
+		player.currentTime = value / 1000;
+		positionRef.current = value;
+		setPosition(value);
+	}, [player]);
+
 	useEffect(() => {
-		const switchQuality = async () => {
+		const source = episode?.[qualityEpisode];
+		if (!source) return;
+
+		let cancelled = false;
+		const isQualitySwitchOnly = lastEpisodeIdRef.current === episode?.ordinal;
+		lastEpisodeIdRef.current = episode?.ordinal;
+
+		const loadSource = async () => {
 			const wasPlaying = player.playing;
-			const currentTime = player.currentTime;
+			const resumeMs = pendingResumeTimeRef.current;
+			pendingResumeTimeRef.current = null;
+			const targetTimeSec = resumeMs !== null
+				? resumeMs / 1000
+				: isQualitySwitchOnly
+					? positionRef.current / 1000
+					: 0;
 
-			await player.replaceAsync(episode?.[qualityEpisode] ?? '');
+			try {
+				await player.replaceAsync(source);
+				if (cancelled) return;
 
-			player.currentTime = currentTime;
+				player.currentTime = targetTimeSec;
+				positionRef.current = targetTimeSec * 1000;
+				setPosition(targetTimeSec * 1000);
 
-			if (wasPlaying) {
-				player.play();
-				setIsPlaying(true);
-			} else {
-				setIsPlaying(false);
+				if (wasPlaying || resumeMs !== null) {
+					player.play();
+					setIsPlaying(true);
+				} else {
+					setIsPlaying(false);
+				}
+			} catch (err) {
+				console.warn('[AnilibriaPlayer] Failed to load source:', err);
 			}
 		};
 
-		switchQuality();
-	}, [qualityEpisode]);
+		loadSource();
 
-	useEffect(() => {
-		setSaveTime(save ? save.time : 0);
+		return () => {
+			cancelled = true;
+		};
+	}, [episode, qualityEpisode, player]);
 
-		if (save)
-			setSave(null);
-	}, [episode]);
+	const stopTimer = useCallback(() => {
+		if (intervalSaveRef.current) {
+			clearInterval(intervalSaveRef.current);
+			intervalSaveRef.current = null;
+		}
+	}, []);
+
+	const startTimer = useCallback(() => {
+		if (intervalSaveRef.current) return;
+
+		intervalSaveRef.current = setInterval(() => {
+			saveAnimeProgressToStorage({
+				animeId: animeIdRef.current,
+				episode: episodeOrdinalRef.current,
+				time: positionRef.current,
+			});
+		}, 5000);
+	}, []);
+
+	const exitFullScreen = useCallback(async () => {
+		setIsFullScreen(false);
+
+		StatusBar.setHidden(false);
+		if (Platform.OS === 'android') {
+			NavigationBar.setHidden(false);
+		}
+
+		setPlaying(false);
+
+		await ScreenOrientation.unlockAsync();
+	}, [setPlaying]);
 
 	// Отлов нажатия выхода, для закрытия плеера
 	useEffect(() => {
@@ -142,9 +208,9 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 
 		const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
 		return () => sub.remove();
-	}, [isFullScreen]);
+	}, [isFullScreen, exitFullScreen]);
 
-	// Обновленния высоты плеера для перевода в другой режим роботы
+	// Обновленния высоты плеера для перевода в другой режим работы + очистка при размонтировании
 	useEffect(() => {
 		const updateScreenDimensions = () => {
 			const { width, height } = Dimensions.get('screen');
@@ -160,84 +226,60 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 
 			if (timeoutRef.current)
 				clearTimeout(timeoutRef.current);
+			if (volumeTimeoutRef.current)
+				clearTimeout(volumeTimeoutRef.current);
+
+			if (isFullScreenRef.current) {
+				StatusBar.setHidden(false);
+				if (Platform.OS === 'android') {
+					NavigationBar.setHidden(false);
+				}
+				setPlaying(false);
+				ScreenOrientation.unlockAsync().catch(() => {});
+			}
 		};
+	}, [stopTimer, setPlaying]);
+
+	const handleSeekChange = useCallback((value: number) => {
+		setPosition(value);
 	}, []);
 
-	const setSaveTime = (value: number) => {
-		player.currentTime = value / 1000;
-		positionRef.current = value;
-		setPosition(value);
-	};
-
-	const startTimer = () => {
-		if (intervalSaveRef.current) return;
-
-		intervalSaveRef.current = setInterval(() => {
-			saveAnimeProgressToStorage({
-				animeId,
-				episode: episode.ordinal,
-				time: positionRef.current + 1,
-			});
-		}, 5000);
-	};
-
-	const stopTimer = () => {
-		if (intervalSaveRef.current) {
-			clearInterval(intervalSaveRef.current);
-			intervalSaveRef.current = null;
-		}
-	};
-
-	const exitFullScreen = async () => {
-		setIsFullScreen(false);
-
-		StatusBar.setHidden(false);
-		NavigationBar.setHidden(false);
-
-
-		setPlaying(false);
-
-		await ScreenOrientation.unlockAsync();
-	};
-
-	const handleSeekChange = (value: number) => {
-		setPosition(value);
-	};
-
-	const handleSeekStart = () => {
+	const handleSeekStart = useCallback(() => {
 		stopTimer();
 
 		if (player.playing)
 			player.pause();
-	};
+	}, [player, stopTimer]);
 
-	const handleSeekComplete = async (value: number) => {
+	const handleSeekComplete = useCallback(async (value: number) => {
 		player.currentTime = value / 1000;
-
+		positionRef.current = value;
 		setPosition(value);
 
 		player.play();
 		setIsPlaying(true);
 		startTimer();
-	};
+	}, [player, startTimer]);
 
-	const handlePressInShowControls = () => {
+	const handlePressInShowControls = useCallback(() => {
 		setControlsVisible(true);
 
 		if (timeoutRef.current)
 			clearTimeout(timeoutRef.current);
-	};
+	}, []);
 
-	const handlePressOutShowControls = () => {
+	const handlePressOutShowControls = useCallback(() => {
 		timeoutRef.current = setTimeout(() => setControlsVisible(false), 3000);
-	};
+	}, []);
 
-	const toggleFullscreen = async () => {
+	const toggleFullscreen = useCallback(async () => {
 		if (!isFullScreen) {
 			setIsFullScreen(true);
 
 			StatusBar.setHidden(true);
-			NavigationBar.setHidden(true);
+			if (Platform.OS === 'android') {
+				NavigationBar.setHidden(true);
+			}
 
 			setPlaying(true);
 
@@ -245,15 +287,20 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 		} else {
 			await exitFullScreen();
 		}
-	};
+	}, [isFullScreen, setPlaying, exitFullScreen]);
 
-	const handleSkip = async (ms: number) => {
-		const newPosition = Math.min(Math.max(position + ms, 0), duration);
-		player.currentTime = newPosition / 1000; // 10 sec
-	};
+	const handleSkip = useCallback((ms: number) => {
+		const newPosition = Math.min(Math.max(positionRef.current + ms, 0), duration);
+		player.currentTime = newPosition / 1000;
+		positionRef.current = newPosition;
+		setPosition(newPosition);
+	}, [duration, player]);
 
-	const handleVolumeChange = (value: number) => {
+	const handleVolumeChange = useCallback((value: number) => {
 		setVolume(value);
+		if (value > 0) {
+			prevVolumeRef.current = value;
+		}
 
 		if (volumeTimeoutRef.current)
 			clearTimeout(volumeTimeoutRef.current);
@@ -262,9 +309,14 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 			player.volume = value / 100;
 			saveAnimeVolumeToStorage(value);
 		}, 50);
-	};
+	}, [player]);
 
-	const handlePlay = () => {
+	const handleToggleMute = useCallback(() => {
+		const nextVolume = volume > 0 ? 0 : (prevVolumeRef.current || 100);
+		handleVolumeChange(nextVolume);
+	}, [volume, handleVolumeChange]);
+
+	const handlePlay = useCallback(() => {
 		if (isPlaying) {
 			stopTimer();
 
@@ -276,17 +328,23 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 			player.play();
 			setIsPlaying(true);
 		}
-	};
+	}, [isPlaying, player, startTimer, stopTimer]);
 
-	const handleResume = () => {
+	const handleResume = useCallback(() => {
 		if (!save) return;
 
-		selectedEpisodeId(save.episode);
-		setSaveTime(save.time);
+		if (save.episode === episode?.ordinal) {
+			setSaveTime(save.time);
+			player.play();
+			setIsPlaying(true);
+			startTimer();
+		} else {
+			pendingResumeTimeRef.current = save.time;
+			selectedEpisodeId(save.episode);
+		}
 
-		if (save.episode == episode.ordinal)
-			setSave(null);
-	};
+		setSave(null);
+	}, [save, episode?.ordinal, setSaveTime, player, startTimer, selectedEpisodeId]);
 
 	return (
 		<TouchableOpacity
@@ -364,7 +422,7 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 							<Slider
 								style={styles.slider}
 								minimumValue={0}
-								maximumValue={duration}
+								maximumValue={Math.max(duration, 1)}
 								value={position}
 								onSlidingStart={handleSeekStart}
 								onValueChange={handleSeekChange}
@@ -376,7 +434,7 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 						</View>
 						<View style={styles.controls}>
 							<View style={styles.volumeView}>
-								<TouchableOpacity style={[styles.Btn, { marginLeft: 20 }]}>
+								<TouchableOpacity style={[styles.Btn, { marginLeft: 20 }]} onPress={handleToggleMute}>
 									<AutoVolumeVideoPlayerIcon
 										Color={COLOR_TEXT_PRIMARY}
 										Style={{}}
@@ -402,7 +460,7 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 								alignItems: 'flex-end',
 								width: '36%'
 							}}>
-								<TouchableOpacity style={styles.Btn} onPress={() => handleSkip(-10)}>
+								<TouchableOpacity style={styles.Btn} onPress={() => handleSkip(-10000)}>
 									<RewindBackVideoPlayerIcon Color={COLOR_TEXT_PRIMARY} Style={{}} Width={26} Height={26} />
 								</TouchableOpacity>
 
@@ -412,7 +470,7 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 									onPress={onPrevEpisode}>
 									<BackwardStepVideoPlayerIcon
 										Color={COLOR_TEXT_PRIMARY}
-										Style={!hasPrevEpisode && { opacity: 0.6 }}
+										Style={!hasPrevEpisode ? { opacity: 0.6 } : undefined}
 										Width={26}
 										Height={26} />
 								</TouchableOpacity>
@@ -433,12 +491,12 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 									onPress={onNextEpisode}>
 									<ForwardStepVideoPlayerIcon
 										Color={COLOR_TEXT_PRIMARY}
-										Style={!hasNextEpisode && { opacity: 0.6 }}
+										Style={!hasNextEpisode ? { opacity: 0.6 } : undefined}
 										Width={26}
 										Height={26} />
 								</TouchableOpacity>
 
-								<TouchableOpacity style={styles.Btn} onPress={() => handleSkip(10)}>
+								<TouchableOpacity style={styles.Btn} onPress={() => handleSkip(10000)}>
 									<RewindForwVideoPlayerIcon Color={COLOR_TEXT_PRIMARY} Style={{}} Width={26} Height={26} />
 								</TouchableOpacity>
 
@@ -461,7 +519,7 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 							<Slider
 								style={[styles.slider, { width: '70%', }]}
 								minimumValue={0}
-								maximumValue={duration}
+								maximumValue={Math.max(duration, 1)}
 								value={position}
 								onSlidingStart={handleSeekStart}
 								onValueChange={handleSeekChange}
@@ -473,7 +531,7 @@ const AnilibriaPlayer: React.FC<AnilibriaPlayerProps> = ({
 						</View>
 						<View style={styles.controls}>
 							<View style={styles.volumeViewMinimize}>
-								<TouchableOpacity style={[styles.Btn, { marginLeft: 20 }]}>
+								<TouchableOpacity style={[styles.Btn, { marginLeft: 20 }]} onPress={handleToggleMute}>
 									<AutoVolumeVideoPlayerIcon
 										Color={COLOR_TEXT_PRIMARY}
 										Style={{}}

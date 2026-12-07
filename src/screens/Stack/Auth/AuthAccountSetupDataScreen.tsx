@@ -1,9 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { StyleSheet, View, Image, TouchableOpacity } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
 import * as ImagePicker from 'expo-image-picker';
 import { Picker } from '@react-native-picker/picker';
-import { registerForPushNotificationsAsync } from 'notification-config';
+import { registerForPushNotificationsAsync } from '../../../../notification-config';
 import { CommonActions } from '@react-navigation/native';
 
 // Styles
@@ -48,14 +48,24 @@ const AuthAccountSetupDataScreen = ({ navigation }) => {
 	const dispatch = useDispatch();
 	const authState = useSelector((state: RootState) => state.authReducer);
 
-	const [isActiveButton, setActiveButton] = React.useState<boolean>(true);
+	const [isSubmitting, setIsSubmitting] = React.useState<boolean>(false);
 	const [isOpenModal, setOpenModal] = React.useState<boolean>(false);
 
 	const [textFullName, setTextFullName] = React.useState<string>('');
 	const [textNickname, setTextNickname] = React.useState<string>('');
 	const [textPhoneNumber, setTextPhoneNumber] = React.useState<string>('');
-	const [selectedGender, setSelectedGender] = React.useState<string>('');
-	const [avatar, setAvatar] = React.useState<any>(null);
+	const [selectedGender, setSelectedGender] = React.useState<string>('male');
+	const [avatar, setAvatar] = React.useState<ImagePicker.ImagePickerAsset | null>(null);
+
+	const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const isMountedRef = useRef<boolean>(true);
+
+	useEffect(() => {
+		return () => {
+			isMountedRef.current = false;
+			if (timerRef.current) clearTimeout(timerRef.current);
+		};
+	}, []);
 
 	const { checkFieldAvailability } = useCheckFieldAvailability();
 	const { authUserInToken } = useAuthUserInToken();
@@ -83,6 +93,7 @@ const AuthAccountSetupDataScreen = ({ navigation }) => {
 	}), [textFullName, textNickname, textPhoneNumber]);
 
 	const { errors, activeButton } = useFormValidation(formConfig);
+	const isFormComplete = textFullName.trim().length > 0 && textNickname.trim().length > 0 && textPhoneNumber.trim().length > 0;
 
 	const pickImage = async () => {
 		let result = await ImagePicker.launchImageLibraryAsync({
@@ -96,47 +107,69 @@ const AuthAccountSetupDataScreen = ({ navigation }) => {
 		}
 	};
 
-	const registation = async () => {
-		const checkPhoneNumber = await checkFieldAvailability("phonenumber", textPhoneNumber);
-		const checkNickname = await checkFieldAvailability("nickname", textNickname);
+	const registration = async () => {
+		if (isSubmitting || !isFormComplete || !activeButton) return;
+		setIsSubmitting(true);
 
-		if (!checkPhoneNumber || !checkNickname) {
-			setActiveButton(true);
-			return;
-		}
+		try {
+			const checkPhoneNumber = await checkFieldAvailability("phonenumber", textPhoneNumber);
+			const checkNickname = await checkFieldAvailability("nickname", textNickname);
 
-		const pushToken = await registerForPushNotificationsAsync();
-
-		const response = await authSignUp({
-			email: authState.email,
-			password: authState.password,
-			interests: JSON.stringify(authState.interests),
-			fullName: textFullName,
-			nickname: textNickname,
-			phoneNumber: textPhoneNumber,
-			avatarUri: avatar.uri,
-			pushToken,
-		});
-
-		if (!response) {
-			setOpenModal(false);
-			return;
-		}
-
-		setOpenModal(true);
-		setTimeout(async () => {
-			saveTokenToStorage(response);
-
-			const user = await authUserInToken();
-			if (user) {
-				dispatch(setUser(user));
-				dispatch(clearAuth());
-
-				navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'HomeScreen' }] }));
-			} else {
-				setOpenModal(false);
+			if (!checkPhoneNumber || !checkNickname) {
+				setIsSubmitting(false);
+				return;
 			}
-		}, 5000);
+
+			const pushToken = await registerForPushNotificationsAsync();
+
+			const response = await authSignUp({
+				email: authState.email,
+				password: authState.password,
+				interests: JSON.stringify(authState.interests),
+				fullName: textFullName,
+				nickname: textNickname,
+				phoneNumber: textPhoneNumber,
+				avatarUri: avatar?.uri ?? null,
+				pushToken,
+			});
+
+			if (!response) {
+				setOpenModal(false);
+				setIsSubmitting(false);
+				return;
+			}
+
+			setOpenModal(true);
+			if (timerRef.current) clearTimeout(timerRef.current);
+			timerRef.current = setTimeout(async () => {
+				if (!isMountedRef.current) return;
+				try {
+					saveTokenToStorage(response);
+
+					const user = await authUserInToken();
+					if (!isMountedRef.current) return;
+					if (user) {
+						dispatch(setUser(user));
+						dispatch(clearAuth());
+
+						navigation.dispatch(CommonActions.reset({ index: 0, routes: [{ name: 'HomeScreen' }] }));
+					} else {
+						setOpenModal(false);
+						setIsSubmitting(false);
+					}
+				} catch {
+					if (isMountedRef.current) {
+						setOpenModal(false);
+						setIsSubmitting(false);
+					}
+				}
+			}, 5000);
+		} catch {
+			if (isMountedRef.current) {
+				setOpenModal(false);
+				setIsSubmitting(false);
+			}
+		}
 	};
 
 	return (
@@ -194,8 +227,8 @@ const AuthAccountSetupDataScreen = ({ navigation }) => {
 				</View>
 			</View>
 			<ApplyButton
-				onPress={registation}
-				isActiveButton={isActiveButton && activeButton}
+				onPress={registration}
+				isActiveButton={!isFormComplete || !activeButton || isSubmitting}
 				text={'Continue'} />
 
 			<ConfigModal
@@ -206,14 +239,9 @@ const AuthAccountSetupDataScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-	...globalStyles,
 	container: {
 		flex: 1,
 		alignItems: 'center'
-	},
-	errorMessage: {
-		...globalStyles.ErrorText,
-		fontSize: 11
 	},
 	pencilContainer: {
 		backgroundColor: COLOR_PRIMARY,
@@ -240,7 +268,6 @@ const styles = StyleSheet.create({
 		width: '100%',
 		height: 64,
 		borderRadius: 20,
-		color: COLOR_TEXT_PRIMARY
 	}
 });
 

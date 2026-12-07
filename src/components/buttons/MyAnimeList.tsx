@@ -14,7 +14,7 @@ import AddIcon from '@Icons/AddIcon';
 import CheckIcon from '@Icons/CheckIcon';
 
 
-const MyAnimeListButton = ({ animeId }) => {
+const MyAnimeListButton: React.FC<{ animeId: string | number }> = React.memo(({ animeId }) => {
 	const { isInMyList, toggleAnimeList } = useUserAnime(animeId);
 
 	return (
@@ -39,7 +39,7 @@ const MyAnimeListButton = ({ animeId }) => {
 			</Text>
 		</TouchableOpacity>
 	);
-};
+});
 
 const styles = StyleSheet.create({
 	container: {

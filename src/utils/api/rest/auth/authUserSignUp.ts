@@ -1,7 +1,6 @@
+import { useCallback } from "react";
 import { useAlert } from "@Components/alert/AlertContext";
 import { apiRequest } from "@Utils/api/rest/api";
-import { Platform } from "react-native";
-// import { getSystemVersion, getDeviceName, getUniqueId } from 'react-native-device-info';
 
 
 interface IRegistrationParams {
@@ -11,14 +10,14 @@ interface IRegistrationParams {
 	fullName: string;
 	nickname: string;
 	phoneNumber: string;
-	avatarUri: string;
-	pushToken: string;
+	avatarUri?: string | null;
+	pushToken?: string;
 }
 
 const useAuthSignUp = () => {
 	const { showAlert } = useAlert();
 
-	const authSignUp = async ({
+	const authSignUp = useCallback(async ({
 		email,
 		password,
 		interests,
@@ -31,11 +30,13 @@ const useAuthSignUp = () => {
 		try {
 			const formData = new FormData();
 
-			formData.append("avatar", {
-				uri: avatarUri,
-				name: "avatar.jpg",
-				type: "image/jpeg",
-			} as any);
+			if (avatarUri) {
+				formData.append("avatar", {
+					uri: avatarUri,
+					name: "avatar.jpg",
+					type: "image/jpeg",
+				} as any);
+			}
 
 			formData.append("email", email);
 			formData.append("password", password);
@@ -43,7 +44,7 @@ const useAuthSignUp = () => {
 			formData.append("fullname", fullName);
 			formData.append("nickname", nickname);
 			formData.append("phonenumber", phoneNumber);
-			formData.append("pushToken", pushToken);
+			formData.append("pushToken", pushToken ?? "");
 
 			return await apiRequest<string>("/auth/register", {
 				method: "POST",
@@ -58,8 +59,8 @@ const useAuthSignUp = () => {
 			}
 
 			return null;
-		};
-	};
+		}
+	}, [showAlert]);
 
 	return { authSignUp };
 };

@@ -1,10 +1,11 @@
+import { useCallback } from "react";
 import { useAlert } from "@Components/alert/AlertContext";
 import { apiRequest } from "@Utils/api/rest/api";
 
 const useGetCommentsCount = () => {
     const { showAlert } = useAlert();
 
-    const getCommentsCount = async (animeId: string) => {
+    const getCommentsCount = useCallback(async (animeId: string) => {
         try {
             return await apiRequest<number>(
                 `/anime/${animeId}/comments-count`,
@@ -20,7 +21,7 @@ const useGetCommentsCount = () => {
 
             return 0;
         }
-    };
+    }, [showAlert]);
 
     return { getCommentsCount };
 };

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useMemo } from 'react';
 import globalStyles from '@Styles/index';
 import { StyleSheet, View, TouchableOpacity, Text } from 'react-native';
 import { FlatList } from 'react-native-gesture-handler';
@@ -24,9 +24,37 @@ interface TopAnimeListsProps {
     navigate: () => void;
 }
 
-const TopAnimeLists = ({ data, text, limit, selectAnime, navigate }: TopAnimeListsProps) => {
-    const WIDTH = 150;
-    const HEIGHT = 200;
+const WIDTH = 150;
+const HEIGHT = 200;
+const ITEM_WIDTH = WIDTH + 12;
+
+const TopAnimeLists: React.FC<TopAnimeListsProps> = React.memo(({ data, text, limit = 5, selectAnime, navigate }) => {
+    const keyExtractor = useCallback((item: IAnimeMedium) => String(item.id), []);
+
+    const renderItem = useCallback(({ item }: { item: IAnimeMedium }) => (
+        <AnimeCard
+            onPress={() => selectAnime(item)}
+            item={item}
+            width={WIDTH}
+            height={HEIGHT} />
+    ), [selectAnime]);
+
+    const getItemLayout = useCallback((_: any, index: number) => ({
+        length: ITEM_WIDTH,
+        offset: ITEM_WIDTH * index,
+        index,
+    }), []);
+
+    const listEmptyComponent = useMemo(() => (
+        <>
+            {Array.from({ length: limit }, (_, i) => (
+                <AnimeCardSkeleton
+                    key={i}
+                    width={WIDTH}
+                    height={HEIGHT} />
+            ))}
+        </>
+    ), [limit]);
 
     return (
         <View style={styles.container}>
@@ -41,26 +69,14 @@ const TopAnimeLists = ({ data, text, limit, selectAnime, navigate }: TopAnimeLis
                 horizontal
                 nestedScrollEnabled={true}
                 showsHorizontalScrollIndicator={false}
-                keyExtractor={(item) => item.id.toString()}
-                renderItem={({ item }: any) => (
-                    <AnimeCard
-                        onPress={() => selectAnime(item)}
-                        item={item}
-                        width={WIDTH}
-                        height={HEIGHT} />
-                )}
-                ListEmptyComponent={() =>
-                    Array.from({ length: limit }).map((_, i) => (
-                        <AnimeCardSkeleton
-                            key={i}
-                            width={WIDTH}
-                            height={HEIGHT} />
-                    ))
-                }
+                keyExtractor={keyExtractor}
+                renderItem={renderItem}
+                getItemLayout={getItemLayout}
+                ListEmptyComponent={listEmptyComponent}
                 contentContainerStyle={{ paddingHorizontal: 10, marginTop: 10 }} />
         </View>
     );
-};
+});
 
 const styles = StyleSheet.create({
     container: {

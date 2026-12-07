@@ -6,18 +6,22 @@ module.exports = function(api) {
     ],
     plugins: [
       '@babel/plugin-transform-class-static-block', // This is a plugin
-      'react-native-reanimated/plugin',
       ["module-resolver", {
         "alias": {
+          "@Data": "./src/data",
           "@Components": "./src/components",
           "@Modal": "./src/components/modals",
           "@Icons": "./src/components/icons",
           "@Utils": "./src/utils",
+          "@Rest": "./src/utils/api/rest",
+          "@GraphQl": "./src/utils/api/graphql",
           "@Stack": "./src/screens/Stack",
           "@Tab": "./src/screens/Tab",
           "@Redux": "./src/redux",
           "@Assets": "./assets",
-          "@Interfaces": './src/interfaces'
+          "@Interfaces": "./src/interfaces",
+          "@Locales": "./src/locales",
+          "@Styles": "./src/styles"
         },
         "extensions": [
           ".js",
@@ -26,6 +30,7 @@ module.exports = function(api) {
           ".tsx",
         ]
       }],
+      'react-native-reanimated/plugin',
     ],
   };
 };

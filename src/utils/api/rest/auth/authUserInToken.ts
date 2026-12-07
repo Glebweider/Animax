@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useAlert } from "@Components/alert/AlertContext";
 import { IUserState } from "@Redux/reducers/userReducer";
 import { apiRequest } from "@Utils/api/rest/api";
@@ -5,7 +6,7 @@ import { apiRequest } from "@Utils/api/rest/api";
 const useAuthUserInToken = () => {
 	const { showAlert } = useAlert();
 
-	const authUserInToken = async () => {
+	const authUserInToken = useCallback(async () => {
 		try {
 			return await apiRequest<IUserState>(
 				`/auth/verify`,
@@ -21,7 +22,7 @@ const useAuthUserInToken = () => {
 
 			return;
 		}
-	};
+	}, [showAlert]);
 
 	return { authUserInToken };
 };

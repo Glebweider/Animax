@@ -17,7 +17,7 @@ import BackButton from '@Components/buttons/Back';
 import ToggleSwitch from '@Components/ToggleSwitch';
 
 // Data
-import { COLOR_PRIMARY, COLOR_TEXT_PRIMARY } from '@Data/constants';
+import { COLOR_PRIMARY, COLOR_TEXT_PRIMARY, DEFAULT_AVATAR } from '@Data/constants';
 
 // Modal
 import LogoutModal from '@Modal/LogoutModal';
@@ -31,9 +31,15 @@ import { getSettingsNSFWFromStorage, saveSettingsNSFWToStorage } from '@Utils/fu
 import NSFWIcon from '@Components/icons/NSFWIcon';
 
 
-const SettingsScreen = ({ navigation }) => {
+const SettingsScreen = ({ navigation }: any) => {
 	const userState = useSelector((state: RootState) => state.userReducer);
 	const [isOpenModalLogout, setOpenModalLogout] = useState<boolean>(false);
+	const [isNSFW, setIsNSFW] = useState<boolean>(() => getSettingsNSFWFromStorage() ?? false);
+
+	const handleToggleNSFW = (value: boolean) => {
+		setIsNSFW(value);
+		saveSettingsNSFWToStorage(value);
+	};
 
 	return (
 		<View style={globalStyles.FullScreen}>
@@ -46,7 +52,7 @@ const SettingsScreen = ({ navigation }) => {
 			<View style={styles.profileContainer}>
 				<View style={{ alignItems: 'center' }}>
 					<Image
-						source={{ uri: userState.profile.avatar }}
+						source={userState.profile.avatar ? { uri: userState.profile.avatar } : DEFAULT_AVATAR}
 						style={styles.avatarImage} />
 				</View>
 				<View style={styles.profileUserData}>
@@ -112,9 +118,7 @@ const SettingsScreen = ({ navigation }) => {
                     </View>
                     <ArrowRightIcon Color={COLOR_TEXT_PRIMARY} Width={20} Height={20} />
                 </TouchableOpacity> */}
-				<TouchableOpacity
-					onPress={() => navigation.navigate('LanguageScreen')}
-					style={styles.labelContainer}>
+				<View style={styles.labelContainer}>
 					<View style={styles.labelLeftContainer}>
 						<NSFWIcon
 							Color={COLOR_TEXT_PRIMARY}
@@ -124,9 +128,9 @@ const SettingsScreen = ({ navigation }) => {
 						<Text style={styles.labelLeftText}>{i18n.t('profile.censored')}</Text>
 					</View>
 					<ToggleSwitch
-						isOn={getSettingsNSFWFromStorage()}
-						onToggle={(v) => saveSettingsNSFWToStorage(v)} />
-				</TouchableOpacity>
+						isOn={isNSFW}
+						onToggle={handleToggleNSFW} />
+				</View>
 				<TouchableOpacity
 					onPress={() => navigation.navigate('LanguageScreen')}
 					style={styles.labelContainer}>

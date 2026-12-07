@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { useAlert } from "@Components/alert/AlertContext";
 import { IUserNotificationSettings } from "@Redux/reducers/userReducer";
 import { apiRequest } from "@Utils/api/rest/api";
@@ -5,7 +6,7 @@ import { apiRequest } from "@Utils/api/rest/api";
 const useUpdateNotificationSettings = () => {
 	const { showAlert } = useAlert();
 
-	const updateNotificationSettings = async (alert: IUserNotificationSettings) => {
+	const updateNotificationSettings = useCallback(async (alert: IUserNotificationSettings) => {
 		try {
 			await apiRequest(
 				`/user/notification-settings`,
@@ -29,7 +30,7 @@ const useUpdateNotificationSettings = () => {
 
 			return false;
 		}
-	};
+	}, [showAlert]);
 
 	return { updateNotificationSettings };
 };

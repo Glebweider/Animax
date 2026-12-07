@@ -9,6 +9,7 @@ import { CONTACT_ITEMS } from '@Data/contacts';
 
 const ContactUs = () => {
     const handlePress = async (url?: string) => {
+        if (!url) return;
         try {
             await Linking.openURL(url);
         } catch (error) {

@@ -45,10 +45,20 @@ export const getSettingsNSFWFromStorage = () => {
 };
 
 // ==== Animes ====
-export const saveAnimeProgressToStorage = (value: IAnimeProgress) => {
+export const getAnimeProgressFromStorage = (): IAnimeProgress[] => {
 	const data = storage.getString('Anime_Progress');
+	if (!data) return [];
 
-	let list: IAnimeProgress[] = data ? JSON.parse(data) : [];
+	try {
+		const parsed = JSON.parse(data);
+		return Array.isArray(parsed) ? parsed : [];
+	} catch {
+		return [];
+	}
+};
+
+export const saveAnimeProgressToStorage = (value: IAnimeProgress) => {
+	const list = getAnimeProgressFromStorage();
 
 	const index = list.findIndex(item => item.animeId === value.animeId);
 	if (index !== -1) {
@@ -58,11 +68,6 @@ export const saveAnimeProgressToStorage = (value: IAnimeProgress) => {
 	}
 
 	storage.set('Anime_Progress', JSON.stringify(list));
-};
-
-export const getAnimeProgressFromStorage = (): IAnimeProgress[] => {
-	const data = storage.getString('Anime_Progress');
-	return data ? JSON.parse(data) : [];
 };
 
 export const getAnimeProgressById = (animeId: string): IAnimeProgress | null => {
@@ -75,6 +80,6 @@ export const saveAnimeVolumeToStorage = (value: number) => {
 	storage.set('Anime_Volume', value);
 };
 
-export const getAnimeVolumeToStorage = (): number => {
+export const getAnimeVolumeToStorage = (): number | undefined => {
 	return storage.getNumber('Anime_Volume');
 };

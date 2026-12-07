@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, FlatList } from 'react-native';
 import Modal from 'react-native-modal';
 
@@ -12,7 +12,7 @@ import StarIcon from '@Icons/StarIcon';
 import { i18n } from '@Utils/localization';
 
 // Data
-import { COLOR_BACKGROUND_SECONDARY, COLOR_PRIMARY, COLOR_TEXT_PRIMARY } from '@Data/constants';
+import { COLOR_PRIMARY } from '@Data/constants';
 
 
 interface ModalProps {
@@ -22,7 +22,12 @@ interface ModalProps {
 }
 
 const RatingModal: React.FC<ModalProps> = ({ visible, setVisible, anime }) => {
-    const totalVotes = anime.scoresStats.reduce((sum, rating) => sum + rating.count, 0);
+    const scoresStats = anime?.scoresStats ?? [];
+    const totalVotes = useMemo(
+        () => scoresStats.reduce((sum: number, rating: { count: number }) => sum + (rating?.count ?? 0), 0),
+        [scoresStats]
+    );
+    const formattedScore = Number.isFinite(Number(anime?.score)) ? Number(anime.score).toFixed(1) : '0.0';
 
     return (
         <Modal
@@ -40,7 +45,7 @@ const RatingModal: React.FC<ModalProps> = ({ visible, setVisible, anime }) => {
                 <View style={styles.modalRatingsContainer}>
                     <View style={styles.scoreDataContainer}>
                         <View style={styles.scoreContainer}>
-                            <Text style={styles.score}>{Number(anime.score).toFixed(1)}</Text>
+                            <Text style={styles.score}>{formattedScore}</Text>
                             <Text style={styles.scoreMax}>/10</Text>
                         </View>
                         <View style={styles.scoreStars}>
@@ -57,20 +62,19 @@ const RatingModal: React.FC<ModalProps> = ({ visible, setVisible, anime }) => {
                     </View>
                     <View style={styles.modalVerticalLine} />
                     <FlatList
-                        data={anime.scoresStats}
-                        keyExtractor={(item) => item.score}
-                        style={{}}
-                        renderItem={({ item }) =>
-                            <View key={item.score} style={styles.scoreLineContainer}>
+                        data={scoresStats}
+                        keyExtractor={(item) => String(item.score)}
+                        renderItem={({ item }) => (
+                            <View style={styles.scoreLineContainer}>
                                 <Text style={styles.scoreLineText}>{item.score}</Text>
                                 <View style={styles.progressBarContainer}>
                                     <View style={[
                                         styles.progressBar,
-                                        { width: `${(item.count / totalVotes) * 100}%` }
+                                        { width: `${totalVotes > 0 ? (item.count / totalVotes) * 100 : 0}%` }
                                     ]} />
                                 </View>
                             </View>
-                        }
+                        )}
                         showsVerticalScrollIndicator={false}
                         contentContainerStyle={{ paddingHorizontal: 15 }} />
                 </View>
@@ -86,7 +90,6 @@ const RatingModal: React.FC<ModalProps> = ({ visible, setVisible, anime }) => {
 };
 
 const styles = StyleSheet.create({
-	...globalStyles,
     stars: {
         ...globalStyles.RowCenter,
         marginTop: 14,

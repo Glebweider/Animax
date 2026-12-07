@@ -10,13 +10,13 @@ import ArrowLeftIcon from '@Icons/ArrowLeftIcon';
 import { COLOR_TEXT_PRIMARY } from '@Data/constants';
 
 
-interface BallIndicatorProps {
+interface BackButtonProps {
     navigation?: NavigationProp<any>;
     text?: string;
     onPress?: () => void;
 }
 
-const BackButton: React.FC<BallIndicatorProps> = ({ navigation, text, onPress }) => {
+const BackButton: React.FC<BackButtonProps> = ({ navigation, text, onPress }) => {
     const handlePress = () => {
         if (onPress) {
             onPress();

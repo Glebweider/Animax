@@ -29,17 +29,32 @@ const ForgotPasswordMethodsScreen = ({ navigation }) => {
 	const state = useSelector((state: RootState) => state.forgotPasswordReducer);
 
 	const [isOpenModalForgotPasswordInput, setOpenModalForgotPasswordInput] = useState<boolean>(false);
+	const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
 	const { forgotPasswordUser } = useForgotPassword();
 
-	const fetchData = async () => {
-		const response = await forgotPasswordUser(state.data);
+	const parseExpiresAt = (value: string | number): number => {
+		const num = Number(value);
+		if (Number.isFinite(num) && num > 0) return num;
+		const parsed = Date.parse(String(value));
+		return Number.isFinite(parsed) ? parsed : 0;
+	};
 
-		if (response) {
-			dispatch(setExpiresAt(Number(response.expiresAt)));
-			navigation.navigate('ForgotPasswordCodeVerifyScreen');
+	const fetchData = async () => {
+		if (!state.data || isSubmitting) return;
+		setIsSubmitting(true);
+
+		try {
+			const response = await forgotPasswordUser(state.data);
+
+			if (response) {
+				dispatch(setExpiresAt(parseExpiresAt(response.expiresAt)));
+				navigation.navigate('ForgotPasswordCodeVerifyScreen');
+			}
+		} finally {
+			setIsSubmitting(false);
 		}
-	}
+	};
 
 	return (
 		<View style={styles.container}>
@@ -91,7 +106,7 @@ const ForgotPasswordMethodsScreen = ({ navigation }) => {
 			</View>
 			<ApplyButton
 				onPress={fetchData}
-				isActiveButton={!state.data}
+				isActiveButton={!state.data || isSubmitting}
 				style={{ marginTop: 0, width: '90%' }}
 				text={'Continue'} />
 		</View>

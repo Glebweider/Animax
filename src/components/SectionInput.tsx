@@ -5,7 +5,7 @@ import { StyleSheet, View, TextInput, TouchableOpacity, KeyboardTypeOptions, Tex
 import globalStyles from '@Styles/index';
 
 // Data
-import { COLOR_BACKGROUND_SECONDARY, COLOR_TEXT_PRIMARY, COLOR_TEXT_TERTIARY } from '@Data/constants';
+import { COLOR_TEXT_PRIMARY, COLOR_TEXT_TERTIARY } from '@Data/constants';
 
 // Icons
 import EyeOffIcon from './icons/EyeOffIcon';
@@ -23,7 +23,7 @@ interface AuthInputProps {
 }
 
 const SectionInput = ({ placeholder, secure, value, error, icon, keyboardType, setValue }: AuthInputProps) => {
-    const [isVisibledPassword, setVisibledPassword] = useState<boolean>(secure);
+    const [isVisibledPassword, setVisibledPassword] = useState<boolean>(Boolean(secure));
 
     return (
         <>
@@ -43,11 +43,11 @@ const SectionInput = ({ placeholder, secure, value, error, icon, keyboardType, s
                         {isVisibledPassword ?
                             <EyeOffIcon
                                 Color={value ? COLOR_TEXT_PRIMARY : COLOR_TEXT_TERTIARY}
-                                Style={styles.SectionInputIcon} />
+                                Style={globalStyles.SectionInputIcon} />
                             :
                             <EyeOnIcon
                                 Color={value ? COLOR_TEXT_PRIMARY : COLOR_TEXT_TERTIARY}
-                                Style={styles.SectionInputIcon} />
+                                Style={globalStyles.SectionInputIcon} />
                         }
                     </TouchableOpacity>
                 }
@@ -57,7 +57,6 @@ const SectionInput = ({ placeholder, secure, value, error, icon, keyboardType, s
 };
 
 const styles = StyleSheet.create({
-	...globalStyles,
     container: {
         ...globalStyles.Section,
         marginTop: 3,

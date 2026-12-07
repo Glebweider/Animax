@@ -1,6 +1,7 @@
-import { createMaterialTopTabNavigator, MaterialTopTabBar } from "@react-navigation/material-top-tabs";
+import React, { useCallback, useEffect } from "react";
+import { createMaterialTopTabNavigator, MaterialTopTabBar, MaterialTopTabBarProps } from "@react-navigation/material-top-tabs";
 import { BlurView } from "expo-blur";
-import { Dimensions, StyleSheet, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import * as ScreenOrientation from 'expo-screen-orientation';
 import { useSelector } from "react-redux";
 
@@ -27,24 +28,37 @@ import { COLOR_PRIMARY, COLOR_TEXT_TERTIARY } from "@Data/constants";
 
 
 const Tab = createMaterialTopTabNavigator();
+
+const CustomTabBar = (props: MaterialTopTabBarProps) => {
+    const { height } = useWindowDimensions();
+    return (
+        <View style={[styles.tabBarWrapper, { height: height * 0.1 }]}>
+            <BlurView
+                intensity={4}
+                tint="dark"
+                style={styles.blurStyle}
+            />
+            <MaterialTopTabBar {...props} />
+        </View>
+    );
+};
+
 const TabNavigator = () => {
     const currentUserStateId = useSelector((state: RootState) => state.userReducer.uuid);
-    ScreenOrientation.unlockAsync();
+
+    useEffect(() => {
+        ScreenOrientation.unlockAsync().catch(() => {});
+    }, []);
+
+    const renderTabBar = useCallback((props: MaterialTopTabBarProps) => (
+        <CustomTabBar {...props} />
+    ), []);
 
     return (
         <Tab.Navigator
             id="MainTabs"
             tabBarPosition="bottom"
-            tabBar={(props) => (
-                <View style={styles.tabBarWrapper}>
-                    <BlurView
-                        intensity={4}
-                        tint="dark"
-                        style={styles.blurStyle}
-                    />
-                    <MaterialTopTabBar {...props} />
-                </View>
-            )}
+            tabBar={renderTabBar}
             screenOptions={{
                 tabBarStyle: {
                     backgroundColor: 'transparent',
@@ -125,7 +139,6 @@ const styles = StyleSheet.create({
         bottom: 0,
         left: 0,
         right: 0,
-        height: Dimensions.get('window').height * 0.1,
         borderTopLeftRadius: 22,
         borderTopRightRadius: 22,
         overflow: 'hidden',

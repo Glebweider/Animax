@@ -24,7 +24,10 @@ export const ReleaseAnimeCard = React.memo(
             </TouchableOpacity>
         );
     },
-    (prevProps, nextProps) => prevProps.isSelected === nextProps.isSelected
+    (prevProps, nextProps) =>
+        prevProps.isSelected === nextProps.isSelected &&
+        prevProps.item === nextProps.item &&
+        prevProps.onPress === nextProps.onPress
 );
 
 const styles = StyleSheet.create({

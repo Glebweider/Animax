@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import globalStyles from '@Styles/index';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View, Image, Text, TouchableOpacity, ScrollView, Share, FlatList, Animated, Easing } from 'react-native';
 import { useApolloClient } from '@apollo/client';
 import { useFocusEffect } from '@react-navigation/native';
@@ -34,7 +34,6 @@ import { GET_ANIMEBYGENRES } from '@GraphQl/getAnimeByGenres';
 
 // Rest
 import useGetAnimeEpisodes from '@Rest/anime/getAnimeEpisodes';
-import useUpdateTimeSpent from '@Rest/analytics/updateTimeSpent';
 import useGetCommentsCount from '@Rest/comments/getCommentsCount';
 
 //Interface
@@ -50,12 +49,28 @@ import {
 } from '@Data/constants';
 
 
+const INITIAL_ANIME: IAnime = {
+	id: '',
+	name: '',
+	russian: '',
+	japanese: '',
+	english: '',
+	poster: { originalUrl: '' },
+	score: 0,
+	status: '',
+	rating: '',
+	createdAt: '',
+	description: '',
+	genres: [],
+	scoresStats: []
+};
+
 const AnimeScreen = ({ navigation, route }) => {
 	const client = useApolloClient();
 	const { showAlert } = useAlert();
-	const { animeId } = route.params;
+	const animeId = route?.params?.animeId;
 
-	const [anime, setAnime] = useState<IAnime>({ id: '', name: '', russian: '', japanese: '', english: '', poster: { originalUrl: '' }, score: 0, status: '', rating: '', createdAt: '', description: '', genres: [{ id: 0, russian: '', name: '' }], scoresStats: [{ count: 0, score: 0 }] });
+	const [anime, setAnime] = useState<IAnime>(INITIAL_ANIME);
 	const [animeRecomendations, setAnimeRecomendations] = useState<IRearchAnime[]>([]);
 	const [episodes, setEpisodes] = useState<IEpisode[]>([]);
 
@@ -63,6 +78,7 @@ const AnimeScreen = ({ navigation, route }) => {
 
 	const [commentsCount, setCommentsCount] = useState<number>(0);
 	const [selectedEpisodeId, setSelectedEpisodeId] = useState<number>(1);
+	const [tabBarWidth, setTabBarWidth] = useState<number>(346);
 
 	const [isOpenRatingWindow, setOpenRatingWindow] = useState<boolean>(false);
 	const [isPlaying, setPlaying] = useState<boolean>(false);
@@ -70,56 +86,48 @@ const AnimeScreen = ({ navigation, route }) => {
 
 	const { isInMyList, toggleAnimeList } = useUserAnime(animeId);
 	const { getAnimeEpisodes } = useGetAnimeEpisodes();
-	const { updateTimeSpent } = useUpdateTimeSpent();
 	const { getCommentsCount } = useGetCommentsCount();
 
 	const moveValue = useRef(new Animated.Value(0)).current;
-	const startTime = useRef<number | null>(null);
-	const endTime = useRef<number | null>(null);
 
-	// useFocusEffect(
-	//     React.useCallback(() => {
-	//         startTime.current = Date.now();
+	const searchRecomendationAnime = useCallback(async (genres: any[], isCancelled: () => boolean) => {
+		if (!genres?.length) return;
+		const shuffled = [...genres].sort(() => 0.5 - Math.random());
 
-	//         return () => {
-	//             endTime.current = Date.now();
-	//         };
-	//     }, [])
-	// );
+		const randomGenres = shuffled.slice(0, Math.min(2, genres.length));
+		const randomGenreIds = randomGenres.map(g => g.id).join(',');
 
-	// useEffect(() => {
-	//     const fetchData = async () => {
-	//         try {
-	//             endTime.current = Date.now();
-	//             const timeSpent = ((endTime.current - (startTime.current || 0)));
-	//             startTime.current = Date.now();
+		try {
+			const { data, error } = await client.query({
+				query: GET_ANIMEBYGENRES,
+				variables: {
+					page: 1,
+					limit: ANIME_RECOMENDATION_LIMIT,
+					genreIds: randomGenreIds,
+					excludeIds: String(animeId)
+				},
+			});
 
-	//             await updateTimeSpent(Number(timeSpent));
-	//         } catch (error) {
-	//             showAlert(error.message);
-	//         }
-	//     };
-
-	//     const intervalId = setInterval(fetchData, 6000);
-	//     const handleAppStateChange = (nextAppState: AppStateStatus) => {
-	//         if (nextAppState === 'inactive' || nextAppState === 'background') {
-	//             startTime.current = Date.now();
-	//         }
-	//     };
-	//     const subscription = AppState.addEventListener('change', handleAppStateChange);
-
-	//     fetchData();
-	//     return () => {
-	//         subscription.remove();
-	//         clearInterval(intervalId)
-	//     };
-	// }, []);
+			if (!isCancelled() && data?.animes && !error) {
+				setAnimeRecomendations(data.animes);
+			}
+		} catch (err) {
+			console.warn('[AnimeScreen] Failed to load recommendations:', err);
+		}
+	}, [client, animeId]);
 
 	useEffect(() => {
-		const fetchData = async () => {
-			setEpisodes([]);
+		let cancelled = false;
 
-			if (animeId) {
+		const fetchData = async () => {
+			setAnime(INITIAL_ANIME);
+			setAnimeRecomendations([]);
+			setEpisodes([]);
+			setSelectedEpisodeId(1);
+
+			if (!animeId) return;
+
+			try {
 				const { data, error } = await client.query({
 					query: GET_ANIME,
 					variables: {
@@ -127,44 +135,67 @@ const AnimeScreen = ({ navigation, route }) => {
 					},
 				});
 
-				if (data && !error) {
-					setAnime(data.animes[0]);
-					searchRecomendationAnime(data.animes[0].genres);
+				if (cancelled) return;
 
-					const animeName = data.animes[0].name
+				const fetchedAnime = data?.animes?.[0];
+				if (fetchedAnime && !error) {
+					setAnime(fetchedAnime);
+					searchRecomendationAnime(fetchedAnime.genres ?? [], () => cancelled);
+
+					const animeName = (fetchedAnime.name || '')
 						.toLowerCase()
 						.replace(/[^a-z0-9\s]/gi, '')
 						.trim()
 						.replace(/\s+/g, '-');
 
-					const animeEpisodes = await getAnimeEpisodes(animeName);
-					if (animeEpisodes) {
-						if (Object.keys(animeEpisodes.episodes).length === 0) {
-							showAlert('Error, not found this anime episodes');
-							setEpisodes([]);
-							return;
-						}
+					if (!animeName) return;
 
-						setEpisodes(animeEpisodes.episodes);
+					const animeEpisodes = await getAnimeEpisodes(animeName);
+					if (cancelled) return;
+
+					const eps = animeEpisodes?.episodes;
+					if (Array.isArray(eps) && eps.length > 0) {
+						setEpisodes(eps);
+						setSelectedEpisodeId(eps[0].ordinal);
+					} else if (animeEpisodes) {
+						showAlert('Error, not found this anime episodes');
+						setEpisodes([]);
 					}
 				}
+			} catch (err) {
+				if (!cancelled) {
+					showAlert(err instanceof Error ? err.message : 'Failed to load anime');
+				}
 			}
+		};
+
+		fetchData();
+
+		return () => {
+			cancelled = true;
+		};
+	}, [animeId, client, getAnimeEpisodes, searchRecomendationAnime, showAlert]);
+
+	const fetchCommentsCount = useCallback(async () => {
+		if (!animeId) return;
+		const count = await getCommentsCount(animeId);
+		if (typeof count === 'number') {
+			setCommentsCount(count);
 		}
-		fetchData()
-	}, [animeId, client]);
+	}, [animeId, getCommentsCount]);
 
 	useFocusEffect(
 		useCallback(() => {
 			fetchCommentsCount();
-		}, [animeId])
+		}, [fetchCommentsCount])
 	);
 
 	useEffect(() => {
 		const animation = Animated.timing(moveValue, {
-			toValue: moveLeft ? 0 : 173,
+			toValue: moveLeft ? 0 : tabBarWidth / 2,
 			duration: 200,
 			easing: Easing.linear,
-			useNativeDriver: false,
+			useNativeDriver: true,
 		});
 
 		animation.start();
@@ -172,45 +203,75 @@ const AnimeScreen = ({ navigation, route }) => {
 		return () => {
 			animation.stop();
 		};
-	}, [moveLeft, moveValue]);
+	}, [moveLeft, moveValue, tabBarWidth]);
 
-	const fetchCommentsCount = async () => {
-		setCommentsCount(await getCommentsCount(animeId));
-	};
-
-	const searchRecomendationAnime = async (genres: any[]) => {
-		const shuffled = [...genres].sort(() => 0.5 - Math.random());
-
-		const randomGenres = shuffled.slice(0, Math.min(2, genres.length));
-		const randomGenreIds = randomGenres.map(g => g.id).join(',');
-
-		const { data, error } = await client.query({
-			query: GET_ANIMEBYGENRES,
-			variables: {
-				page: 1,
-				limit: ANIME_RECOMENDATION_LIMIT,
-				genreIds: randomGenreIds,
-				excludeIds: String(animeId)
-			},
-		});
-
-		if (data && !error) {
-			setAnimeRecomendations(data.animes);
-		}
-	}
-
-	const handleShare = async () => {
+	const handleShare = useCallback(async () => {
 		const name = formatAnimeTitle(anime);
-		const message = `${i18n.t('anime.share') + name}, ${anime.poster.originalUrl}`;
+		const posterUrl = anime?.poster?.originalUrl ?? '';
+		const message = `${i18n.t('anime.share') + name}${posterUrl ? `, ${posterUrl}` : ''}`;
 		try {
 			await Share.share({
 				message,
 				title: name,
 			});
 		} catch (error) {
-			showAlert(error.message);
+			showAlert(error instanceof Error ? error.message : 'Failed to share');
 		}
-	};
+	}, [anime, showAlert]);
+
+	const currentEpisodeIndex = useMemo(() => {
+		const idx = episodes.findIndex(ep => ep.ordinal === selectedEpisodeId);
+		return idx >= 0 ? idx : 0;
+	}, [episodes, selectedEpisodeId]);
+
+	const handleNextEpisode = useCallback(() => {
+		if (currentEpisodeIndex < episodes.length - 1) {
+			setSelectedEpisodeId(episodes[currentEpisodeIndex + 1].ordinal);
+		}
+	}, [currentEpisodeIndex, episodes]);
+
+	const handlePrevEpisode = useCallback(() => {
+		if (currentEpisodeIndex > 0) {
+			setSelectedEpisodeId(episodes[currentEpisodeIndex - 1].ordinal);
+		}
+	}, [currentEpisodeIndex, episodes]);
+
+	const renderEpisodeItem = useCallback(({ item }: { item: IEpisode }) => (
+		<TouchableOpacity
+			onPress={() => setSelectedEpisodeId(item.ordinal)}
+			style={[item.ordinal === selectedEpisodeId && styles.selectedEpisode, styles.cardEpisodeContainer]}>
+			<Image
+				source={item.preview?.optimized?.src ?
+					{ uri: `${process.env.EXPO_PUBLIC_ANILIBIRTY_API_URL}/${item.preview.optimized.src}` }
+					: DEFAULT_POSTER
+				}
+				style={styles.cardEpisodeImage} />
+			<PlayIcon Color={COLOR_TEXT_PRIMARY} Style={{}} Width={23} Height={23} />
+			<Text style={styles.cardEpisodeText}>{i18n.t('anime.episode')} {item.ordinal}</Text>
+		</TouchableOpacity>
+	), [selectedEpisodeId]);
+
+	const renderRecommendationItem = useCallback(({ item }: { item: IRearchAnime }) => (
+		<AnimeCard
+			navigation={navigation}
+			item={item}
+			width={165}
+			height={225} />
+	), [navigation]);
+
+	const emptyRecommendationsComponent = useMemo(() => (
+		<View style={styles.skeletonGrid}>
+			{Array.from({ length: 6 }, (_, i) => (
+				<AnimeCardSkeleton
+					key={i}
+					width={165}
+					height={225} />
+			))}
+		</View>
+	), []);
+
+	const parsedYear = anime.createdAt ? new Date(anime.createdAt).getFullYear() : null;
+	const ratingLabel = ANIME_RATINGS[anime.rating];
 
 	return (
 		<ScrollView
@@ -276,7 +337,7 @@ const AnimeScreen = ({ navigation, route }) => {
 				</TouchableOpacity>
 				<ArrowRightIcon Color={COLOR_PRIMARY} Width={22} Height={22} />
 				<Text style={styles.animeDate}>
-					{new Date(anime.createdAt).getFullYear()}
+					{parsedYear && !isNaN(parsedYear) ? parsedYear : ''}
 				</Text>
 				<View style={styles.genresContainer}>
 					{anime.genres.length > 0 &&
@@ -284,9 +345,11 @@ const AnimeScreen = ({ navigation, route }) => {
 							horizontal
 							showsHorizontalScrollIndicator={false}
 							style={styles.genresScrollView}>
-							<View style={styles.genreContainer}>
-								<Text style={styles.genreText}>{ANIME_RATINGS[anime.rating]}+</Text>
-							</View>
+							{ratingLabel && (
+								<View style={styles.genreContainer}>
+									<Text style={styles.genreText}>{ratingLabel}+</Text>
+								</View>
+							)}
 							{anime.genres.map((genre) => (
 								<View
 									style={styles.genreContainer}
@@ -327,35 +390,21 @@ const AnimeScreen = ({ navigation, route }) => {
 						<FlatList
 							data={episodes}
 							horizontal
-							keyExtractor={(item) => item.id}
+							keyExtractor={(item) => String(item.id)}
 							style={{ marginTop: 15 }}
-							renderItem={({ item }) =>
-								<TouchableOpacity
-									key={item.id}
-									onPress={() => setSelectedEpisodeId(item.ordinal)}
-									style={[item.ordinal === selectedEpisodeId && styles.selectedEpisode, styles.cardEpisodeContainer]}>
-									<Image
-										source={item.preview ?
-											{ uri: `${process.env.EXPO_PUBLIC_ANILIBIRTY_API_URL}/${item.preview.optimized.src}` }
-											: DEFAULT_POSTER
-										}
-										style={styles.cardEpisodeImage} />
-									<PlayIcon Color={COLOR_TEXT_PRIMARY} Style={{}} Width={23} Height={23} />
-									<Text style={styles.cardEpisodeText}>{i18n.t('anime.episode')} {item.ordinal}</Text>
-								</TouchableOpacity>
-							}
+							renderItem={renderEpisodeItem}
 							showsHorizontalScrollIndicator={false}
 							contentContainerStyle={{ paddingHorizontal: 10 }} />
 					</View>
 					<AnilibriaPlayer
 						animeId={anime.id}
 						selectedEpisodeId={setSelectedEpisodeId}
-						episode={episodes[selectedEpisodeId - 1]}
+						episode={episodes[currentEpisodeIndex]}
 						setPlaying={setPlaying}
-						hasNextEpisode={episodes.findIndex(ep => ep.ordinal === selectedEpisodeId) < episodes.length - 1}
-						hasPrevEpisode={episodes.findIndex(ep => ep.ordinal === selectedEpisodeId) > 0}
-						onNextEpisode={() => { setSelectedEpisodeId(selectedEpisodeId + 1) }}
-						onPrevEpisode={() => { setSelectedEpisodeId(selectedEpisodeId - 1) }} />
+						hasNextEpisode={currentEpisodeIndex < episodes.length - 1}
+						hasPrevEpisode={currentEpisodeIndex > 0}
+						onNextEpisode={handleNextEpisode}
+						onPrevEpisode={handlePrevEpisode} />
 				</>
 			) : (
 				<KodikPlayer shikimoriId={anime.id} />
@@ -379,7 +428,7 @@ const AnimeScreen = ({ navigation, route }) => {
 						<Text style={selectInfoAnime == 'Comments' ? styles.infoTextActive : styles.infoText}>{i18n.t('anime.comments')} ({Formatter.views(commentsCount)})</Text>
 					</TouchableOpacity>
 				</View>
-				<View style={styles.line}>
+				<View style={styles.line} onLayout={(e) => setTabBarWidth(e.nativeEvent.layout.width)}>
 					<Animated.View style={[styles.lineActive, {
 						transform: [{ translateX: moveValue }],
 					}]} />
@@ -391,25 +440,10 @@ const AnimeScreen = ({ navigation, route }) => {
 						<FlatList
 							data={animeRecomendations}
 							scrollEnabled={false}
-							keyExtractor={(item) => item.id.toString()}
-							renderItem={({ item }) => (
-								<AnimeCard
-									navigation={navigation}
-									item={item}
-									width={165}
-									height={225} />
-							)}
+							keyExtractor={(item) => String(item.id)}
+							renderItem={renderRecommendationItem}
 							showsVerticalScrollIndicator={false}
-							ListEmptyComponent={() =>
-								<View style={styles.skeletonGrid}>
-									{Array.from({ length: 6 }).map((_, i) => (
-										<AnimeCardSkeleton
-											key={i}
-											width={165}
-											height={225} />
-									))}
-								</View>
-							}
+							ListEmptyComponent={emptyRecommendationsComponent}
 							contentContainerStyle={styles.containerAnimeTop}
 							numColumns={2} />
 					</View>

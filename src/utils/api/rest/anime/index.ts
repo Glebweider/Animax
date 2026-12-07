@@ -1,5 +1,5 @@
-export * from './addAnimeListUser';
-export * from './removeAnimeListUser';
-export * from './getAnimeEpisodes';
-export * from './getAnimeListUser';
-export * from './getCalendarAnime';
+export { default as useAddAnimeList } from './addAnimeListUser';
+export { default as useRemoveAnimeListUser } from './removeAnimeListUser';
+export { default as useGetAnimeEpisodes } from './getAnimeEpisodes';
+export { default as useGetAnimeListUser } from './getAnimeListUser';
+export { default as useGetCalendarAnime } from './getCalendarAnime';

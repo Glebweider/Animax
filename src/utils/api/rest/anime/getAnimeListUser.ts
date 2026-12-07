@@ -1,10 +1,11 @@
+import { useCallback } from "react";
 import { useAlert } from "@Components/alert/AlertContext";
 import { apiRequest } from "@Utils/api/rest/api";
 
 const useGetAnimeListUser = () => {
 	const { showAlert } = useAlert();
 
-	const getAnimeListUser = async () => {
+	const getAnimeListUser = useCallback(async () => {
 		try {
 			return await apiRequest<string[]>(
 				`/user/animelist`,
@@ -20,7 +21,7 @@ const useGetAnimeListUser = () => {
 
 			return;
 		}
-	};
+	}, [showAlert]);
 
 	return { getAnimeListUser };
 };

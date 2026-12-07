@@ -1,3 +1,5 @@
+import { Alert } from 'react-native';
+
 export const facebookAuth = async () => {
-  alert('Sign in with Facebook is currently unavailable');
+	Alert.alert('Unavailable', 'Sign in with Facebook is currently unavailable');
 };

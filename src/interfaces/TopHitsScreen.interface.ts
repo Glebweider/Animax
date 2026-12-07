@@ -12,7 +12,7 @@ export interface ITopHitsAnime {
     score: number;
     status: EStatus;
     airedOn: {
-        data: string;
+        date?: string;
         year: number;
     }
 };

@@ -1,6 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { COLOR_PRIMARY } from '@Data/constants';
-import { COLOR_BACKGROUND_SECONDARY, COLOR_TEXT_PRIMARY } from '@Data/constants';
+import { COLOR_PRIMARY, COLOR_BACKGROUND_SECONDARY, COLOR_TEXT_PRIMARY } from '@Data/constants';
 
 
 const styles = StyleSheet.create({
@@ -106,7 +105,6 @@ const styles = StyleSheet.create({
 		marginTop: 5,
 		color: 'red',
 		fontFamily: 'Outfit',
-		justifyContent: 'center',
 		textAlign: 'center',
 	},
 	FullScreen: {

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
 import globalStyles from '@Styles/index';
 import * as Updates from 'expo-updates';
@@ -11,23 +12,23 @@ import { COLOR_PRIMARY } from '@Data/constants';
 import { languageNames, translations } from '@Data/localizations';
 
 // Utils
-import { i18n } from '@Utils/localization';
+import { i18n, setAppLocale } from '@Utils/localization';
 import { saveLocalizationToStorage } from '@Utils/functions';
 
 
-
-const LanguageScreen = ({ navigation }) => {
+const LanguageScreen = ({ navigation }: any) => {
     const languageOptions = Object.keys(translations);
     const { showAlert } = useAlert();
+    const [selectedLang, setSelectedLang] = useState<string>(i18n.locale);
 
     const handleChangeLanguage = async (lang: string) => {
         try {
             saveLocalizationToStorage(lang);
-            
-            i18n.locale = lang;
+            setAppLocale(lang);
+            setSelectedLang(lang);
             await Updates.reloadAsync();
-        } catch (error) {
-            showAlert(error);
+        } catch (error: unknown) {
+            showAlert(error instanceof Error ? error.message : String(error));
         }
     };
 
@@ -39,10 +40,10 @@ const LanguageScreen = ({ navigation }) => {
                 <TouchableOpacity
                     key={lang}
                     onPress={() => handleChangeLanguage(lang)}
-                    style={styles.laguageContainer} >
-                    <Text style={styles.laguageText}>{languageNames[lang] || lang.toUpperCase()}</Text>
+                    style={styles.languageContainer} >
+                    <Text style={styles.languageText}>{languageNames[lang] || lang.toUpperCase()}</Text>
                     <View style={styles.buttonSelect}>
-                        {i18n.locale == lang && (
+                        {selectedLang === lang && (
                             <View style={styles.buttonSelected} />
                         )}
                     </View>
@@ -64,7 +65,7 @@ const styles = StyleSheet.create({
         marginHorizontal: 20,
         marginBottom: 15
     },
-    laguageContainer: {
+    languageContainer: {
         ...globalStyles.RowCenter,
         width: "90%",
         height: 65,
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
         backgroundColor: '#2D3036',
         borderRadius: 10
     },
-    laguageText: {
+    languageText: {
         ...globalStyles.TextPrimary,
         fontSize: 18,
         marginLeft: 20

@@ -1,3 +1,5 @@
+import { Alert } from 'react-native';
+
 export const appleAuth = async () => {
-	alert('Sign in with Apple is currently unavailable');
+	Alert.alert('Unavailable', 'Sign in with Apple is currently unavailable');
 };
